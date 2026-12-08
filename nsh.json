@@ -1,0 +1,26 @@
+{
+  "build": 1,
+  "capabilities": {
+    "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
+    "host": [
+      "atomd.ui.*",
+      "atomd.settings.get",
+      "atomd.storage.get",
+      "atomd.storage.set",
+      "atomd.vault.stat",
+      "atomd.vault.read",
+      "atomd.vault.create",
+      "atomd.vault.modify",
+      "atomd.vault.delete",
+      "atomd.metadata.query",
+      "atomd.attachments.save",
+      "atomd.files.download"
+    ],
+    "network": { "hosts": ["*"] }
+  },
+  "entry": "App.tsx",
+  "id": "dev.atomd.plugin.dinox-import",
+  "name": "dinox-import",
+  "theme": "atomd-theme.json",
+  "version": "0.1.0"
+}

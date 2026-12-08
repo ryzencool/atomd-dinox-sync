@@ -1,0 +1,24 @@
+{
+  "$schema": "./manifest.schema.json",
+  "api": 1,
+  "author": "atomd",
+  "contributes": {
+    "commands": [
+      { "id": "dinox-import.sync", "title": "%command.sync%" },
+      { "id": "dinox-import.full", "title": "%command.full%" }
+    ],
+    "settings": [
+      { "key": "token", "type": "secret", "title": "%setting.token%", "description": "%setting.token.description%" },
+      { "key": "folder", "type": "string", "title": "%setting.folder%", "default": "Dinox", "scope": "synced" },
+      { "key": "boxFolders", "type": "boolean", "title": "%setting.boxFolders%", "description": "%setting.boxFolders.description%", "default": true, "scope": "synced" },
+      { "key": "attachments", "type": "boolean", "title": "%setting.attachments%", "description": "%setting.attachments.description%", "default": true, "scope": "synced" },
+      { "key": "deletions", "type": "boolean", "title": "%setting.deletions%", "description": "%setting.deletions.description%", "default": true, "scope": "synced" }
+    ],
+    "settingsView": { "kind": "spec" }
+  },
+  "description": "%plugin.description%",
+  "id": "dinox-import",
+  "minApi": "1.44",
+  "name": "%plugin.name%",
+  "version": "0.1.0"
+}

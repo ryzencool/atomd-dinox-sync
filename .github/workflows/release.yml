@@ -1,0 +1,87 @@
+# Builds, signs and releases the plugin when you push a tag equal to the
+# version in manifest.json and nsh.json (e.g. `1.0.1`, no `v`).
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   ATOMD_RELEASE_KEY   the contents of your release key's `.secret` file
+#   ATOMD_RELEASE_CERT  the contents of the certificate atomd gave you
+name: Release
+
+on:
+  push:
+    tags: ["*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The NSH runtime atomd embeds. A newer CLI stamps packages that older
+  # atomd builds refuse to load.
+  NSH_VERSION: v0.8.1
+
+jobs:
+  plugin:
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check versions
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          m=$(jq -r .version manifest.json)
+          n=$(jq -r .version nsh.json)
+          id=$(jq -r .id manifest.json)
+          app=$(jq -r .id nsh.json)
+          [ "$tag" = "$m" ] || { echo "tag $tag ≠ manifest.json version $m"; exit 1; }
+          [ "$m" = "$n" ]   || { echo "manifest.json $m ≠ nsh.json $n"; exit 1; }
+          [ "$app" = "dev.atomd.plugin.$id" ] || { echo "nsh.json id must be dev.atomd.plugin.$id"; exit 1; }
+
+      - name: Install NSH
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.nsh/bin" >> "$GITHUB_PATH"
+          installed=$("$HOME/.nsh/bin/nsh" --version | cut -d ' ' -f 2)
+          test "$installed" = "${NSH_VERSION#v}"
+
+      - name: Build the panels
+        shell: bash
+        run: |
+          jq -r '.contributes.views[]? | select(.kind == "app" and .source) | [.source, .entry] | @tsv' manifest.json |
+            while IFS=$'\t' read -r source entry; do
+              output=$(dirname "$entry")
+              nsh build "./$source" -o "$output"
+              if [ "$(basename "$entry")" != bundle.js ]; then
+                mv "$output/bundle.js" "$entry"
+                mv "$output/bundle.js.map" "${entry%.js}.js.map"
+              fi
+            done
+
+      - name: Type check
+        run: nsh check .
+
+      - name: Test
+        run: nsh test .
+
+      - name: Sign
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          KEY: ${{ secrets.ATOMD_RELEASE_KEY }}
+          CERT: ${{ secrets.ATOMD_RELEASE_CERT }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/release.secret"
+          printf '%s' "$CERT" > "$RUNNER_TEMP/release.cert"
+          nsh publish . --key "$RUNNER_TEMP/release.secret" --cert "$RUNNER_TEMP/release.cert" -o plugin.nshpkg
+          rm -f "$RUNNER_TEMP/release.secret"
+          nsh verify plugin.nshpkg
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" manifest.json plugin.nshpkg \
+            --title "$GITHUB_REF_NAME" --generate-notes
