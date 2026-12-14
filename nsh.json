@@ -1,26 +1,46 @@
 {
   "build": 1,
   "capabilities": {
-    "fs": { "read": ["${dataDir}"], "write": ["${dataDir}"] },
     "host": [
-      "atomd.ui.*",
+      "atomd.data.download",
+      "atomd.editor.read",
       "atomd.settings.get",
+      "atomd.storage.batch",
       "atomd.storage.get",
+      "atomd.storage.list",
       "atomd.storage.set",
-      "atomd.vault.stat",
-      "atomd.vault.read",
+      "atomd.ui.confirm",
+      "atomd.ui.notify",
+      "atomd.ui.render",
+      "atomd.ui.status",
+      "atomd.vault.attach",
       "atomd.vault.create",
-      "atomd.vault.modify",
       "atomd.vault.delete",
-      "atomd.metadata.query",
-      "atomd.attachments.save",
-      "atomd.files.download"
+      "atomd.vault.files",
+      "atomd.vault.periodic",
+      "atomd.vault.read",
+      "atomd.vault.rename",
+      "atomd.vault.setFrontmatter",
+      "atomd.vault.stat",
+      "atomd.vault.write",
+      "atomd.workspace.open"
     ],
-    "network": { "hosts": ["*"] }
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    }
   },
   "entry": "App.tsx",
-  "id": "dev.atomd.plugin.dinox-import",
-  "name": "dinox-import",
-  "theme": "atomd-theme.json",
-  "version": "0.1.0"
+  "id": "dev.atomd.plugin.dinox-sync",
+  "name": "dinox-sync",
+  "resolve": {
+    "alias": {
+      "atomd": "./atomd/index.ts",
+      "atomd/panel": "./atomd/panel.tsx",
+      "atomd/test": "./atomd/test.ts"
+    }
+  },
+  "theme": "atomd/theme.json",
+  "version": "1.0.0"
 }

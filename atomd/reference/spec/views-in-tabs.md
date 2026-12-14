@@ -1,0 +1,59 @@
+# Views in tabs
+
+A plugin's page in the center, as Obsidian's `registerView` (a Kanban
+board, a graph, a calendar): a tab like a note's, which splits, moves
+between groups, closes and reopens (⌘⇧T) and comes back after a restart.
+The design is `docs/workspace.md` (Plugin views); what ships is its phase
+1: views as data, drawn by atomd, in center tabs.
+
+`contributes.views` (API 1.5): at most 8, `[{id, title, icon?, singleton?,
+placement?, lifecycle?, extensions?, role?, kind?, entry?}]` (`kind`, `entry`:
+Panels, below).
+
+| Field | |
+|---|---|
+| `id` | `[a-z0-9-]+`, once per plugin, not `sidebar`. Its tabs' view type is `plugin:<plugin>/<id>` |
+| `title`, `icon` | The tab's title and icon (Views, below) until the plugin names the tab |
+| `singleton` | At most one tab: opening it again focuses that tab |
+| `placement` (API 1.13) | Where it opens: `tab` (the default: the center, after the focused tab), or the dock on an edge: `left`, `right`, `bottom`. A dock is made for it when there is none, beside the center, as Obsidian's sidebars; the user resizes and drags its tabs as any other, and it goes when its last tab closes. A tab in a closed dock opens it when focused. Where each tab is comes back after a restart |
+| `extensions` (API 1.19) | File extensions it opens, as Obsidian's `registerExtensions` (`["kanban"]`: at most 20, each 1 to 16 lowercase letters and digits, without `.`, once in the plugin). While the plugin is on, the sidebar lists those files (with the view's icon) and opening one (a click, a link, quick open) opens it in a tab of this view, one tab per file, with state `{path}`. Not atomd's own `md`, `markdown`, `table`. Two plugins claiming one extension: the first one on wins. A view that opens files is a tab per file: not `singleton`, not a `panel`, placed `tab`, else the manifest is refused. Read and write the file with `vault.read` / `vault.write` (`text` for text, `encoding: "base64"` / `data` for bytes; below, Files) |
+| `role` (API 1.32) | What focusing its tab means: `document`, it becomes the current document (`lastDocument` of `workspace.get`, `document` of `workspace.context`), as a note does; or `companion`, it leaves the current document as it was (a chat, a panel about the open note). By default `document` for a view with `extensions`, else `companion`. Only atomd's own documents (notes, tables, canvases, code) are ever the document of `atomd.editor.read` and the `editor.*` events. Or `home` (API 1.34): the vault's **home page**, which the user makes whatever they like with the plugin's TSX (`kind: "app"`). The ribbon's top button (there while a plugin that is on has one) opens it in a pinned tab in the main area, or focuses it: one tab (as `singleton`), placed `tab`, not a `panel`, opening no `extensions`, else the manifest is refused. With several, the first plugin's is shown. Or `modal` (API 1.35): a panel (`kind: "app"`) shown only in a modal, `atomd.ui.modal {view}` (Modals), never in a tab: not placed, not a `panel`, opening no `extensions` |
+| `drops` (API 1.41) | What may be dropped on its tabs from atomd: `file` (notes, canvases, images…; the files selected in the sidebar when the one dragged is among them) and `folder`. While one is dragged, atomd marks where it lands (lit under the pointer) and, on release, sends `atomd.view.event {view, leaf, id: "", action: "drop", value: {kind, paths, x, y}}` (vault paths; `x`, `y` in the tab) to the background and its panels (below, Drops) |
+| `lifecycle` (API 1.14) | How long its tab lives: `tab` (the default), opened and closed as any; or `panel`, a fixed panel (`docs/workspace.md`, Fixed panels): one tab in its dock, there while the plugin is on, drawn as its icon alone, which the user hides and shows again but can't close. A `panel` is a `singleton` placed `left`, `right` or `bottom`, else the manifest is refused. `workspace.openView` shows it where it is (shown again if hidden); `workspace.closeView` leaves it. A plugin that waits to be used starts once its panel shows, not when the dock holds it. To follow the open note, as atomd's panels do, a panel listens for `atomd.editor.changed` (sent at start and on each switch) and `atomd.editor.edited`: no flag of its own. The user may unfix it in Settings (then it is an ordinary tab) |
+
+A plugin with views gets, without declaring them, `atomd.ui.render` and:
+
+| Name | Data | Result |
+|---|---|---|
+| `atomd.workspace.openView` | `{view, state?, focus?, placement?}` | `{leaf}`: opens its view `view` in a new tab where the user last put one of its kind (a drag, the tab menu's "Move to", API 1.32), else where the view's `placement` puts it, with `state` (default `{}`); `focus: false` opens it in the background. `placement` (API 1.13) puts this one elsewhere: `tab`, `split` (a new group to the right of the focused one), `left`, `right`, `bottom`. A `singleton` view already open is focused (unless `focus: false`) and its tab returned. Rejects a view it doesn't have, a state over 64 KB, a 33rd tab of its own, and on the phone |
+| `atomd.workspace.closeView` | `{leaf}` | `null`. Closes its tab as the tab's × does: ⌘⇧T reopens it, with its state |
+| `atomd.workspace.leaves` | | `[{leaf, view, title, visible, focused}]`: its tabs. `visible`: the tab its group shows |
+| `atomd.view.setState` | `{leaf, state}` | `null` (posting is enough). What the tab keeps to come back (JSON, at most 64 KB). A tab opened on a file (`extensions`) keeps that file's `path` in it, whatever is set |
+| `atomd.view.setTitle` | `{leaf, title?, icon?}` | `null`. The tab's title (at most 200 characters) and icon |
+| `atomd.view.setContext` | `{leaf, context}` | `null`. What the tab shows, for `atomd.workspace.context` (API 1.32): an object of at most 16 KB as JSON, `{title?, file?, selection?: {kind, label, text?}, data?}` by convention (`selection.text` is plain text an agent can read; `data` is for plugins that know the view), or `null` to forget it. Kept in memory only: send it again on `atomd.view.open` |
+| `atomd.workspace.popOut` | `{leaf, onTop?}` | `null` once one of its tabs is in a window of its own (desktop; `ERR_UNSUPPORTED` elsewhere); with `onTop` kept above other apps' windows, which atomd asks the user first, once (`ERR_ACCESS_DENIED` when they say no). Granted with its views (API 1.49; docs/workspace.md, Keep on top) |
+| `atomd.workspace.moveLeaf` | `{leaf, placement}` | `null`. Moves its tab to `tab` (the main area), `left`, `right` or `bottom` (API 1.32), as the tab menu's "Move to" does; its kind opens there next. A fixed panel moves between docks only. Another plugin's tab, or a note's, only for a plugin that may call `atomd.workspace.apply` |
+| `atomd.ui.render` | `{leaf, content}` | what the tab shows: `content` as a sidebar's (`actions`, `spec`, `footer`, `follow`; Views, below). The actions go in a bar at the tab's top |
+
+Every call naming a `leaf` that isn't one of its tabs is rejected.
+
+Events:
+
+| Name | Data | When |
+|---|---|---|
+| `atomd.uri.opened` | `{action, query, url}` | an external link addressed to this plugin (API 1.25) |
+| `atomd.view.open` | `{leaf, view, state}` | one of its tabs needs drawing: it opened (by the plugin, the ribbon, ⌘⇧T, or the workspace read at launch), or the plugin (re)started with the tab open |
+| `atomd.view.close` | `{leaf}` | the tab closed: forget it |
+| `atomd.view.renamed` | `{leaf, path, from}` | the file a tab of an `extensions` view shows moved from `from` to `path` (it, or its folder, was renamed); its `state.path` is `path` now (API 1.19) |
+| `atomd.view.event` | `{view, leaf, id, action, value}` | a control in the tab was used; `view` is the view's id. `action: "drop"`: files or a folder dropped on it (`drops`) |
+
+**State is pushed, not pulled.** atomd never asks a plugin for its state:
+it keeps the last `setState` in the workspace and saves it with it. So a
+tab survives its plugin being slow, stopped, reloaded or turned off: while
+the plugin is off (or no longer declares the view) the tab says so and keeps
+its state, and when it runs again it hears `atomd.view.open` with that
+state. Build the whole view from `state` alone, as Obsidian's `setState`.
+
+Cost: a tab's page is drawn from what was rendered, and is drawn again only
+when that changes; naming a tab redraws only its tab. atomd compares the set
+of plugin tabs (not every workspace change) to send `open` and `close`.

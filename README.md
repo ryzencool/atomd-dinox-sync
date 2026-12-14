@@ -1,26 +1,190 @@
-# Dinox Import
+<p align="center"><img src="icon.png" width="96" alt="Dinox"></p>
 
-Imports your [Dinox](https://dinox.info) notes into an atomd vault and keeps them up to date. [简体中文](README.zh-CN.md)
+# Dinox 同步
 
-1. In Dinox, open **Settings → Sync settings → API Token** and copy the token.
-2. In atomd, open **Settings → Plugins → Dinox Import → Options** and paste it into **Dinox API token** (kept on this device only).
-3. Run **Import from Dinox** from quick search, or press **Import from Dinox** on the options page.
+把 [Dinox](https://dinoai.chatgo.pro) 的笔记同步到 atomd，也可以把 atomd 里的笔记推送回 Dinox。[English](README.en.md)
 
-The first run imports every note; later runs pull only what changed since the last one (the time is kept with the vault, so another device that syncs it continues from there). **Re-import everything from Dinox** checks every note again and offers to move notes deleted in Dinox to the trash.
+- **增量同步**：每次只拉取上次同步之后有变动的笔记，几万篇笔记也很快。
+- **不覆盖你的修改**：你在 atomd 里改过的同步笔记，Dinox 的新版本不会覆盖它。
+- **双向**：推送当前笔记、在 Dinox 创建笔记、发送选中文字。
+- 支持卡片盒文件夹、只同步部分卡片盒、批注（子卡）、日记、自定义模板、下载图片和录音、自动同步。
 
-## What a note becomes
+## 快速开始
 
-- `<Folder>/<card box path>/<title>.md` (box folders can be turned off; the folder defaults to `Dinox`).
-- Front matter: `title`, `dinox_id`, `tags`, `dinox_boxes`, `created`, `updated`, `dinox_type` (for clips), `dinox_parent` and `parent: "[[…]]"` for child cards, `dinox_audio` for recordings.
-- Images and recordings are saved in the note's attachment folder (`<Note>.assets/`) unless **Download images and recordings** is off.
-- A note is found by `dinox_id` (or `noteId`, as Dinox's Obsidian plugin writes it) wherever it was moved. It is rewritten when it changes in Dinox; add `ignore_sync: true` to its front matter to keep your own version.
+1. 在 Dinox App 里打开 **设置 → 同步设置**，复制 **Token**。
+2. 在 atomd 打开 **设置 → 插件 → Dinox 同步**，把 Token 填进去。
+3. 点击底部状态栏的 **Dinox**，或在命令面板运行「立即同步 Dinox 笔记」。
 
-The plugin reads from Dinox's OpenAPI (`aisdk.chatgo.pro/api/openapi/notes/sync`) and never writes to Dinox.
+笔记默认保存在 `Dinox Sync` 文件夹里。第一次同步会拉取全部笔记，之后每次只拉取变动的部分。
 
-## Develop
+## 同步
 
-~~~sh
-atomd plugin check --fix --json
-atomd plugin test
-atomd plugin build --out ./dist
-~~~
+| 方式 | 说明 |
+|---|---|
+| 状态栏的 **Dinox** | 立即同步一次 |
+| 命令「立即同步 Dinox 笔记」 | 同上，可以在 **设置 → 快捷键** 里绑定快捷键 |
+| 命令「全量同步 Dinox 笔记」 | 重新对照 Dinox 里的全部笔记，补齐遗漏，并清理 Dinox 里已删除的笔记 |
+| 设置「自动同步」 | 每 30 分钟自动拉取一次 |
+
+同步时状态栏会显示进度，结束后提示新增、更新、移动、删除了多少篇。
+
+### Dinox 里删除的笔记
+
+- 增量同步时，Dinox 里删除的笔记会被移到 atomd 的回收站。
+- 全量同步发现「已经不在 Dinox（或同步范围）里」的笔记时，会先列出来，**确认后**才移到回收站。
+- 你改过的笔记、你自己写后推送到 Dinox 的笔记、以及标记了忽略同步的笔记，永远不会被删除。
+
+### 某篇笔记同步失败
+
+一篇笔记失败不会影响其他笔记。下次同步会从同一位置重新拉取，失败的笔记会自动重试。
+
+## 文件夹与文件名
+
+同步的笔记按下面的层级放置，每一层都可以在设置里关闭：
+
+```
+Dinox Sync/            ← 同步目录
+ └── note/             ← 按类型分组：笔记在 note，网页剪藏的素材在 material
+      └── 研究/AI/      ← 按卡片盒分组（含卡片盒的层级）
+           └── 2025-03-15/   ← 按日期嵌套（可选平铺）
+                └── 我的笔记.md
+```
+
+| 设置 | 说明 | 默认 |
+|---|---|---|
+| 同步目录 | 所有同步笔记所在的文件夹 | `Dinox Sync` |
+| 按类型分组 | 笔记和素材分到不同子文件夹；子文件夹名可改 | 开 |
+| 按卡片盒分组 | 按笔记的第一个卡片盒（开启同步范围时优先范围内的）再分一层 | 关 |
+| 文件布局 | 按创建日期嵌套到 `YYYY-MM-DD`，或平铺 | 嵌套 |
+| 文件名 | Note ID、笔记标题、创建时间、标题 + 日期，或自定义模板 | Note ID |
+| 文件名模板 | 可用 `{{title}}` `{{createDate}}` `{{createTime}}` `{{noteId}}` | `{{title}} ({{createDate}})` |
+
+- 卡片盒改名、移动，或你改了以上设置后，下次同步会自动做一次全量同步，把已同步的笔记搬到新位置、改成新名字。
+- 你自己把同步笔记挪到别的文件夹后，插件会记住，不会再把它搬回去。
+- 文件名重复时会自动加上 ` (笔记 ID 前 8 位)`。
+
+## 只同步部分卡片盒
+
+在设置页的 **同步范围** 打开「只同步选中的卡片盒」，勾选要同步的卡片盒（子盒子自动包含）。批注跟随父笔记。
+
+修改勾选后，下次同步会全量同步一次：新纳入范围的笔记会补齐；移出范围的笔记会在你确认后移到回收站。
+
+## 内容模板
+
+模板决定同步下来的笔记长什么样，包括属性（frontmatter）和正文。在设置页的 **内容模板** 修改，保存前会检查语法。默认模板：
+
+```
+---
+title: {{title}}
+noteId: {{noteId}}
+type: {{type}}
+tags:
+{{#tags}}
+    - {{.}}
+{{/tags}}
+zettelBoxes:
+{{#zettelBoxes}}
+    - {{.}}
+{{/zettelBoxes}}
+audioUrl: {{audioUrl}}
+createTime: {{createTime}}
+updateTime: {{updateTime}}
+---
+{{#audioUrl}}
+![录音]({{audioUrl}})
+{{/audioUrl}}
+
+{{content}}
+```
+
+| 变量 | 含义 |
+|---|---|
+| `{{title}}` | 标题 |
+| `{{noteId}}` | Dinox 笔记 ID（插件靠属性 `noteId` 认出笔记，请保留） |
+| `{{type}}` | `note`（笔记）或 `crawl`（素材） |
+| `{{content}}` | 正文 Markdown |
+| `{{#tags}}…{{/tags}}` | 逐个标签，`{{.}}` 是当前标签 |
+| `{{#zettelBoxes}}…{{/zettelBoxes}}` | 逐个卡片盒（完整路径） |
+| `{{audioUrl}}` | 录音地址 |
+| `{{createTime}}` `{{updateTime}}` | 创建、更新时间（本地时间 `YYYY-MM-DD HH:mm:ss`） |
+| `{{parentNoteId}}` | 批注的父笔记 ID |
+
+`{{#变量}}…{{/变量}}` 在变量有值时显示，`{{^变量}}…{{/变量}}` 在没有值时显示。只改模板不会触发全量同步：已同步的笔记在下次被更新时才会用上新模板；想立刻全部换上，运行「全量同步」。
+
+## 保护本地修改
+
+- **改过的笔记不会被覆盖**：你在 atomd 里改了某篇同步笔记后，Dinox 里的新版本不会覆盖它，同步结束时会提示「N 篇本地改过，未覆盖」，设置页也会显示。处理方式二选一：
+  - 运行「推送当前笔记到 Dinox」，把你的版本送回 Dinox；
+  - 运行「放弃本地修改，用 Dinox 的版本」，用 Dinox 的版本覆盖它。
+- **忽略同步**：在笔记属性里加 `ignore_sync: true`，同步永远不会改动或删除这篇笔记。属性名可在设置里修改。
+- **保留属性**：在设置「保留属性」里填写你自己加在同步笔记上的属性（逗号分隔，如 `status, aliases, project`），笔记更新时这些属性会原样保留。
+
+## 批注（子卡）
+
+挂在笔记下的批注会作为单独的笔记同步，放在父笔记旁边，并自动写入指向父笔记的属性：
+
+```yaml
+parent: "[[Dinox Sync/note/我的笔记]]"
+```
+
+这样在父笔记的反向链接里就能看到它的全部批注。父笔记在后面才同步下来也没关系，同步结束时会统一放好。
+
+## 日记
+
+开启「写入日记」后，每次同步会把当天新增和更新的笔记链接写进对应日期的日记里（需要在 **设置 → 核心插件** 开启「日记」，使用你在那里设定的文件夹、格式和模板）。
+
+```markdown
+## Dinox Notes
+<!-- Dinox -->
+- [[Dinox Sync/note/2025-03-15/读书笔记|读书笔记]]
+  > 第一行的预览
+<!-- /Dinox -->
+```
+
+| 设置 | 说明 | 默认 |
+|---|---|---|
+| 日记标题 | Dinox 区块上方的标题 | `## Dinox Notes` |
+| 插入位置 | 新链接放在区块顶部或底部 | 底部 |
+| 链接样式 | 双链 `[[笔记]]` 或嵌入 `![[笔记]]` | 双链 |
+| 显示预览 | 在链接下显示正文第一行 | 关 |
+| 自动创建日记 | 当天的日记不存在时按模板创建 | 开 |
+
+两个注释标记之间的内容由插件维护，标记之外的内容不会被改动。Dinox 里删除的笔记也会从日记里移除。命令「打开今天的日记」可以直接打开今天的日记。
+
+## 图片和录音
+
+- 关闭「下载图片和录音」（默认）：笔记里的图片链接到 Dinox 上的地址，并去掉地址里会过期的签名参数。
+- 开启后：图片和录音会保存进库里，作为笔记的附件，离线也能看。已下载过的文件不会重复下载；下载失败的会在笔记下次更新时重试。
+
+## 推送到 Dinox
+
+| 命令 | 说明 |
+|---|---|
+| 推送当前笔记到 Dinox | 用当前笔记更新 Dinox 里的同一篇笔记（需要属性里有 `noteId`） |
+| 在 Dinox 创建当前笔记 | 把当前笔记作为新笔记创建到 Dinox，并把新的 `noteId` 写回属性 |
+| 发送选中文字到 Dinox | 用选中的文字创建一篇新笔记，第一行作为标题 |
+
+这些命令在命令面板、编辑器右键菜单和文件右键菜单里都有，也可以在 **设置 → 快捷键** 里绑定快捷键。推送时会带上属性里的 `tags` 和正文里的 `#标签`。你自己写、再创建到 Dinox 的笔记不会被同步搬走或删除。
+
+## 重置同步
+
+设置页的 **重置同步** 可以选择「最近 1 天 / 3 天 / 1 周 / 1 个月 / 全部」，下次同步会重新拉取这段时间之后变动的笔记。命令「重置 Dinox 同步」等同于「全部」。
+
+## 从 Obsidian 的 Dinox Sync 插件迁移
+
+本插件的默认模板、文件夹、文件名规则和属性（`noteId`、`ignore_sync`、`parent`）都与 Obsidian 版一致。直接在 atomd 打开原来的库即可：插件会按属性 `noteId` 认出已经同步过的笔记，不会重复创建。
+
+## 多台设备
+
+同步记录随库一起同步：另一台设备打开同一个库后，会接着上次的进度同步，并按属性 `noteId` 认出已经在库里的笔记。建议只在一台设备上开启自动同步，避免两台设备在库还没同步好时各自创建同一篇笔记。
+
+## 隐私与网络
+
+Token 只保存在当前设备的插件设置里，不会写进笔记。插件会访问 `aisdk.chatgo.pro` 拉取和推送笔记；开启下载图片和录音时，还会访问笔记里图片和录音所在的地址。除此之外没有任何统计或上报。
+
+## 常见问题
+
+- **提示 Token 无效**：在 Dinox App 里重新复制 Token。
+- **提示 atomd 正在建立索引**：刚打开一个大库时会出现，稍等片刻再同步。
+- **同步范围为空**：勾选的卡片盒在 Dinox 里都被删除了，请重新勾选。
+- **想重新拉取全部笔记**：运行「全量同步 Dinox 笔记」。

@@ -1,24 +1,301 @@
 {
-  "$schema": "./manifest.schema.json",
+  "$schema": "./atomd/manifest.schema.json",
+  "id": "dinox-sync",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "description": "%plugin.description%",
+  "author": "Dinox",
+  "authorUrl": "https://dinoai.chatgo.pro",
+  "repo": "ryzencool/atomd-dinox-sync",
+  "icon": "icon.png",
   "api": 1,
-  "author": "atomd",
+  "minApi": "1.63",
+  "activation": [
+    "onStartup"
+  ],
   "contributes": {
     "commands": [
-      { "id": "dinox-import.sync", "title": "%command.sync%" },
-      { "id": "dinox-import.full", "title": "%command.full%" }
+      {
+        "id": "dinox-sync.sync",
+        "title": "%command.sync%",
+        "icon": "refresh"
+      },
+      {
+        "id": "dinox-sync.full",
+        "title": "%command.full%"
+      },
+      {
+        "id": "dinox-sync.push",
+        "title": "%command.push%",
+        "icon": "send",
+        "when": "noteOpen || fileExtension == 'md'"
+      },
+      {
+        "id": "dinox-sync.create",
+        "title": "%command.create%",
+        "icon": "note-plus",
+        "when": "noteOpen || fileExtension == 'md'"
+      },
+      {
+        "id": "dinox-sync.send",
+        "title": "%command.send%",
+        "icon": "send",
+        "when": "hasSelection"
+      },
+      {
+        "id": "dinox-sync.takeDinox",
+        "title": "%command.takeDinox%",
+        "when": "noteOpen || fileExtension == 'md'"
+      },
+      {
+        "id": "dinox-sync.reset",
+        "title": "%command.reset%"
+      },
+      {
+        "id": "dinox-sync.today",
+        "title": "%command.today%",
+        "icon": "calendar"
+      }
     ],
+    "menus": {
+      "editor": [
+        {
+          "command": "dinox-sync.send",
+          "group": "dinox"
+        },
+        {
+          "command": "dinox-sync.push",
+          "group": "dinox"
+        },
+        {
+          "command": "dinox-sync.create",
+          "group": "dinox"
+        }
+      ],
+      "file": [
+        {
+          "command": "dinox-sync.push",
+          "group": "dinox"
+        },
+        {
+          "command": "dinox-sync.create",
+          "group": "dinox"
+        }
+      ]
+    },
     "settings": [
-      { "key": "token", "type": "secret", "title": "%setting.token%", "description": "%setting.token.description%" },
-      { "key": "folder", "type": "string", "title": "%setting.folder%", "default": "Dinox", "scope": "synced" },
-      { "key": "boxFolders", "type": "boolean", "title": "%setting.boxFolders%", "description": "%setting.boxFolders.description%", "default": true, "scope": "synced" },
-      { "key": "attachments", "type": "boolean", "title": "%setting.attachments%", "description": "%setting.attachments.description%", "default": true, "scope": "synced" },
-      { "key": "deletions", "type": "boolean", "title": "%setting.deletions%", "description": "%setting.deletions.description%", "default": true, "scope": "synced" }
+      {
+        "key": "token",
+        "type": "secret",
+        "title": "%setting.token%",
+        "description": "%setting.token.help%"
+      },
+      {
+        "key": "autoSync",
+        "type": "boolean",
+        "title": "%setting.autoSync%",
+        "description": "%setting.autoSync.help%",
+        "default": false,
+        "scope": "synced"
+      },
+      {
+        "key": "dir",
+        "type": "string",
+        "title": "%setting.dir%",
+        "description": "%setting.dir.help%",
+        "default": "Dinox Sync",
+        "scope": "synced"
+      },
+      {
+        "key": "filenameFormat",
+        "type": "select",
+        "title": "%setting.filenameFormat%",
+        "description": "%setting.filenameFormat.help%",
+        "default": "noteId",
+        "options": [
+          {
+            "value": "noteId",
+            "label": "%setting.filenameFormat.noteId%"
+          },
+          {
+            "value": "title",
+            "label": "%setting.filenameFormat.title%"
+          },
+          {
+            "value": "time",
+            "label": "%setting.filenameFormat.time%"
+          },
+          {
+            "value": "titleDate",
+            "label": "%setting.filenameFormat.titleDate%"
+          },
+          {
+            "value": "template",
+            "label": "%setting.filenameFormat.template%"
+          }
+        ],
+        "scope": "synced"
+      },
+      {
+        "key": "filenameTemplate",
+        "type": "string",
+        "title": "%setting.filenameTemplate%",
+        "description": "%setting.filenameTemplate.help%",
+        "default": "{{title}} ({{createDate}})",
+        "scope": "synced"
+      },
+      {
+        "key": "fileLayout",
+        "type": "select",
+        "title": "%setting.fileLayout%",
+        "description": "%setting.fileLayout.help%",
+        "default": "nested",
+        "options": [
+          {
+            "value": "nested",
+            "label": "%setting.fileLayout.nested%"
+          },
+          {
+            "value": "flat",
+            "label": "%setting.fileLayout.flat%"
+          }
+        ],
+        "scope": "synced"
+      },
+      {
+        "key": "typeFolders",
+        "type": "boolean",
+        "title": "%setting.typeFolders%",
+        "description": "%setting.typeFolders.help%",
+        "default": true,
+        "scope": "synced"
+      },
+      {
+        "key": "noteFolder",
+        "type": "string",
+        "title": "%setting.noteFolder%",
+        "description": "%setting.noteFolder.help%",
+        "default": "note",
+        "scope": "synced"
+      },
+      {
+        "key": "materialFolder",
+        "type": "string",
+        "title": "%setting.materialFolder%",
+        "description": "%setting.materialFolder.help%",
+        "default": "material",
+        "scope": "synced"
+      },
+      {
+        "key": "boxFolders",
+        "type": "boolean",
+        "title": "%setting.boxFolders%",
+        "description": "%setting.boxFolders.help%",
+        "default": false,
+        "scope": "synced"
+      },
+      {
+        "key": "attachments",
+        "type": "boolean",
+        "title": "%setting.attachments%",
+        "description": "%setting.attachments.help%",
+        "default": false,
+        "scope": "synced"
+      },
+      {
+        "key": "ignoreKey",
+        "type": "string",
+        "title": "%setting.ignoreKey%",
+        "description": "%setting.ignoreKey.help%",
+        "default": "ignore_sync",
+        "scope": "synced"
+      },
+      {
+        "key": "preserveKeys",
+        "type": "string",
+        "title": "%setting.preserveKeys%",
+        "description": "%setting.preserveKeys.help%",
+        "default": "",
+        "scope": "synced"
+      },
+      {
+        "key": "daily",
+        "type": "boolean",
+        "title": "%setting.daily%",
+        "description": "%setting.daily.help%",
+        "default": false,
+        "scope": "synced"
+      },
+      {
+        "key": "dailyHeading",
+        "type": "string",
+        "title": "%setting.dailyHeading%",
+        "description": "%setting.dailyHeading.help%",
+        "default": "## Dinox Notes",
+        "scope": "synced"
+      },
+      {
+        "key": "dailyInsert",
+        "type": "select",
+        "title": "%setting.dailyInsert%",
+        "description": "%setting.dailyInsert.help%",
+        "default": "bottom",
+        "options": [
+          {
+            "value": "bottom",
+            "label": "%setting.dailyInsert.bottom%"
+          },
+          {
+            "value": "top",
+            "label": "%setting.dailyInsert.top%"
+          }
+        ],
+        "scope": "synced"
+      },
+      {
+        "key": "dailyLinkStyle",
+        "type": "select",
+        "title": "%setting.dailyLinkStyle%",
+        "description": "%setting.dailyLinkStyle.help%",
+        "default": "wikilink",
+        "options": [
+          {
+            "value": "wikilink",
+            "label": "%setting.dailyLinkStyle.wikilink%"
+          },
+          {
+            "value": "embed",
+            "label": "%setting.dailyLinkStyle.embed%"
+          }
+        ],
+        "scope": "synced"
+      },
+      {
+        "key": "dailyPreview",
+        "type": "boolean",
+        "title": "%setting.dailyPreview%",
+        "description": "%setting.dailyPreview.help%",
+        "default": false,
+        "scope": "synced"
+      },
+      {
+        "key": "dailyCreate",
+        "type": "boolean",
+        "title": "%setting.dailyCreate%",
+        "description": "%setting.dailyCreate.help%",
+        "default": true,
+        "scope": "synced"
+      }
     ],
-    "settingsView": { "kind": "spec" }
+    "settingsView": {
+      "kind": "spec"
+    }
   },
-  "description": "%plugin.description%",
-  "id": "dinox-import",
-  "minApi": "1.44",
-  "name": "%plugin.name%",
-  "version": "0.1.0"
+  "grants": {
+    "network": {
+      "hosts": [
+        "*"
+      ]
+    }
+  }
 }

@@ -1,393 +1,458 @@
-// Dinox import: pulls the user's Dinox notes into the vault through
-// Dinox's OpenAPI (the API token from Dinox → Settings → Sync settings).
-// The first run imports everything; later runs pull what changed since.
-import { call, confirm, getSettings, notify, onCommand, onSettingsOpened, onViewEvent, post, t } from "./atomd";
-import "./atomd-assets";
+// Dinox sync: pulls Dinox notes into the vault (only what changed since
+// the last sync), and sends notes and selections back to Dinox.
+import { host, signal } from "nsh";
 import {
-  DinoxError,
-  type DinoxNote,
-  fetchPage,
-  fileNameOf,
-  ID_KEYS,
-  normalizeTime,
-  notePathBase,
-  PAGE_SIZE,
-  remoteImages,
-  renderNote,
-} from "./src/dinox";
+  Alert, Button, Checkbox, Column, Heading, Row, Select, Separator, Switch, Text, Textarea,
+  call, confirm, createFile, deleteFile, getSettings, notify, onCommand, onSettingsChanged, openFile,
+  queryFiles, readEditor, readFile, renameFile, setStatus, settings, t, writeFile,
+} from "atomd";
+// Ships manifest.json, the icon and the translations in the package.
+import "./atomd/assets";
+import { DinoxError, createNote, fetchBoxes, fetchPage, updateNote, type Box } from "./src/dinox";
+import { BadTemplate, IndexNotReady, ScopeEmpty, pullAll, type Found, type Io, type Result, type Settings, type State, type Synced } from "./src/sync";
+import { DEFAULT_TEMPLATE, ID_KEYS, PARENT_KEY, frontmatterEntries, localStamp, scalar, splitFrontmatter, tagsOf, templateError } from "./src/text";
 
-type Settings = {
-  token: string;
-  folder: string;
-  boxFolders: boolean;
-  attachments: boolean;
-  deletions: boolean;
+// ------------------------------------------------------------ settings and data
+
+type Options = {
+  token: string; autoSync: boolean; dir: string;
+  filenameFormat: Settings["filenameFormat"]; filenameTemplate: string; fileLayout: Settings["fileLayout"];
+  typeFolders: boolean; noteFolder: string; materialFolder: string; boxFolders: boolean;
+  attachments: boolean; ignoreKey: string; preserveKeys: string;
+  daily: boolean; dailyHeading: string; dailyInsert: "top" | "bottom"; dailyLinkStyle: "wikilink" | "embed";
+  dailyPreview: boolean; dailyCreate: boolean;
 };
 
-/** Kept with the vault, so another device that syncs it picks up after this one. */
-type State = { lastSync: string | null; lastRun: string | null; total: number };
-const STATE_KEY = "state";
+type Scope = { enabled: boolean; ids: string[] };
+type Kept = State & { lastRun: string | null; total: number };
 
-type Known = { path: string; updated: string | null; ignore: boolean };
+const vault = { scope: "vault" as const };
+const get = <T,>(key: string) => call("atomd.storage.get", { key, ...vault }) as Promise<T | null>;
+const set = (key: string, value: unknown) => call("atomd.storage.set", { key, value, ...vault });
 
-type Counts = {
-  created: number; updated: number; unchanged: number; deleted: number; skipped: number;
-  conflicts: number; failedFiles: number; pending: number;
+const readKept = async (): Promise<Kept> => ({ lastSync: null, signature: "", lastRun: null, total: 0, ...(await get<Kept>("state")) });
+const readScope = async (): Promise<Scope> => ({ enabled: false, ids: [], ...(await get<Scope>("scope")) });
+const readTemplate = async () => (await get<string>("template")) || DEFAULT_TEMPLATE;
+
+/** Every note the plugin synced, by Dinox id (`n/<id>`). */
+async function readRecords(): Promise<Map<string, Synced>> {
+  const out = new Map<string, Synced>();
+  for (let after: string | undefined; ; ) {
+    const { entries, next } = await call("atomd.storage.list", { prefix: "n/", values: true, limit: 1000, ...(after ? { after } : {}), ...vault });
+    for (const e of entries) out.set(e.key.slice(2), e.value as Synced);
+    if (!next) return out;
+    after = next;
+  }
+}
+
+async function saveRecords(changes: Map<string, Synced | null>) {
+  const ops = [...changes].map(([id, rec]) => (rec ? { op: "set" as const, key: `n/${id}`, value: rec } : { op: "delete" as const, key: `n/${id}` }));
+  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vault });
+}
+
+async function syncSettings(o: Options): Promise<Settings> {
+  const scope = await readScope();
+  return {
+    dir: o.dir, fileLayout: o.fileLayout, filenameFormat: o.filenameFormat, filenameTemplate: o.filenameTemplate,
+    typeFolders: o.typeFolders, noteFolder: o.noteFolder, materialFolder: o.materialFolder, boxFolders: o.boxFolders,
+    template: await readTemplate(),
+    ignoreKey: o.ignoreKey.trim() || "ignore_sync",
+    preserveKeys: o.preserveKeys.split(/[,\n\r]+/).map((k) => k.trim()).filter((k) => k && !(ID_KEYS as readonly string[]).includes(k)),
+    attachments: o.attachments,
+    daily: o.daily ? { heading: o.dailyHeading, insertTo: o.dailyInsert, linkStyle: o.dailyLinkStyle, preview: o.dailyPreview, createIfMissing: o.dailyCreate } : null,
+    scope: scope.enabled ? scope.ids : null,
+  };
+}
+
+// ------------------------------------------------------------ the vault, for the engine
+
+const isConflict = (e: unknown) => {
+  const err = e as { code?: string; message?: string };
+  return `${err?.code ?? ""} ${err?.message ?? e}`.includes("ERR_CONFLICT");
 };
-
-/** Per run: notes whose downloads failed (retried next run, kept under
- * `retry`), and each note's downloaded files by URL (`files/<id>`). */
-type Run = { retry: Set<string>; failed: Set<string> };
-const RETRY_KEY = "retry";
-/** Parent links that couldn't be added (the child was being edited): only the link is retried. */
-const LINKS_KEY = "links";
-
-let running = false;
-
-async function readState(): Promise<State> {
-  const v = (await call("atomd.storage.get", { scope: "vault", key: STATE_KEY })) as State | null;
-  return { lastSync: v?.lastSync ?? null, lastRun: v?.lastRun ?? null, total: v?.total ?? 0 };
-}
-
-const writeState = (state: State) => call("atomd.storage.set", { scope: "vault", key: STATE_KEY, value: state });
-
-const status = (text: string | null) => post("atomd.ui.status", { id: "dinox", text, icon: "rotate" });
-
-/** The vault's notes that came from Dinox, by Dinox id, from atomd's index
- * (so a note the user moved or renamed is still found). `null` while the
- * index is still being built. */
-async function knownNotes(): Promise<Map<string, Known> | null> {
-  const known = new Map<string, Known>();
-  for (const key of ID_KEYS) {
-    for (let offset = 0; ; offset += 1000) {
-      const { rows, total, ready } = await call("atomd.metadata.query", {
-        where: { field: `frontmatter.${key}`, op: "exists" },
-        select: [`frontmatter.${key}`, "frontmatter.updated", "frontmatter.ignore_sync"],
-        limit: 1000,
-        offset,
-      });
-      if (!ready) return null;
-      for (const row of rows) {
-        const id = row.frontmatter?.[key];
-        if (typeof id !== "string" || !id || known.has(id)) continue;
-        const updated = row.frontmatter?.updated;
-        known.set(id, {
-          path: row.path,
-          updated: updated == null ? null : normalizeTime(String(updated)),
-          ignore: row.frontmatter?.ignore_sync === true,
-        });
-      }
-      if (offset + rows.length >= total || rows.length === 0) break;
-    }
-  }
-  return known;
-}
-
-async function exists(path: string) {
-  return (await call("atomd.vault.stat", { path })) != null;
-}
-
-async function freePath(base: string, taken: Set<string>): Promise<string> {
-  for (let n = 1; ; n++) {
-    const path = n === 1 ? `${base}.md` : `${base} (${n}).md`;
-    if (!taken.has(path) && !(await exists(path))) return path;
-  }
-}
-
-/** The vault path a link from the note at `path` leads to. */
-function resolveLink(path: string, link: string): string {
-  let target = link;
-  try {
-    target = decodeURIComponent(link);
-  } catch {}
-  const parts = path.split("/").slice(0, -1);
-  for (const seg of target.split("/")) {
-    if (seg === "..") parts.pop();
-    else if (seg && seg !== ".") parts.push(seg);
-  }
-  return parts.join("/");
-}
 
 let downloads = 0;
 
-/** Saves the file at `url` as an attachment of the note at `path` and
- * answers its link from the note; `saved` (by URL) holds the links of
- * earlier runs, reused while their file is still there. `null` when it
- * couldn't be fetched. */
-async function attach(path: string, url: string, fallbackExt: string, saved: Record<string, string>): Promise<string | null> {
-  const before = saved[url];
-  if (before && (await exists(resolveLink(path, before)))) return before;
-  const name = fileNameOf(url, fallbackExt);
-  try {
-    const to = `downloads/${downloads++ % 8}-${name}`;
-    await call("atomd.files.download", { url, to }, { timeout: 0 });
-    const { link } = await call("atomd.attachments.save", { note: path, name, from: to }, { timeout: 0 });
-    saved[url] = link;
-    return link;
-  } catch (e) {
-    console.warn(`dinox-import: could not download ${url}: ${e}`);
-    return null;
-  }
-}
-
-/** The note's Markdown with its images and recording saved in the vault. */
-async function localize(path: string, note: DinoxNote, parent: string | null, counts: Counts, run: Run) {
-  const key = `files/${note.noteId}`;
-  const saved = ((await call("atomd.storage.get", { scope: "vault", key })) ?? {}) as Record<string, string>;
-  const was = JSON.stringify(saved);
-  let failed = 0;
-  let audio: string | null = null;
-  if (note.audioUrl) {
-    const link = await attach(path, note.audioUrl, "m4a", saved);
-    if (link) audio = `![](${link})`;
-    else failed++;
-  }
-  let { frontmatter, body } = renderNote(note, { parent, audio });
-  for (const url of remoteImages(note.contentMd || "")) {
-    const link = await attach(path, url, "png", saved);
-    if (link) body = body.split(url).join(link);
-    else failed++;
-  }
-  if (JSON.stringify(saved) !== was) await call("atomd.storage.set", { scope: "vault", key, value: saved });
-  if (failed) run.failed.add(note.noteId);
-  counts.failedFiles += failed;
-  return frontmatter + body;
-}
-
-function parentPath(note: DinoxNote, known: Map<string, Known>): string | null {
-  const p = note.parentNoteId ? known.get(note.parentNoteId) : undefined;
-  return p ? p.path.replace(/\.md$/i, "") : null;
-}
-
-async function importNote(
-  note: DinoxNote,
-  settings: Settings,
-  known: Map<string, Known>,
-  taken: Set<string>,
-  orphans: [string, string][],
-  counts: Counts,
-  run: Run,
-) {
-  const existing = known.get(note.noteId);
-  if (note.isDel || note.outOfScope) {
-    if (existing && settings.deletions && !existing.ignore) {
-      await call("atomd.vault.delete", { path: existing.path });
-      known.delete(note.noteId);
-      counts.deleted++;
-    }
-    return;
-  }
-  if (existing?.ignore) {
-    counts.skipped++;
-    return;
-  }
-  const updated = normalizeTime(note.updatedAt);
-  if (existing && updated && existing.updated === updated && !run.retry.has(note.noteId)) {
-    counts.unchanged++;
-    return;
-  }
-  const parent = parentPath(note, known);
-  if (note.parentNoteId && !parent) orphans.push([note.noteId, note.parentNoteId]);
-
-  let path: string;
-  let ifHash: string | undefined;
-  if (existing) {
-    path = existing.path;
-    // Guards an edit the user is typing into it right now.
-    ifHash = (await call("atomd.vault.read", { path })).hash;
-  } else {
-    path = await freePath(notePathBase(note, settings), taken);
-    const { frontmatter, body } = renderNote(note, { parent });
-    // An attachment needs its note to exist first.
-    await call("atomd.vault.create", { path, markdown: frontmatter + body });
-    taken.add(path);
-  }
-  let text: string | null = null;
-  if (settings.attachments) text = await localize(path, note, parent, counts, run);
-  else if (existing) {
-    const { frontmatter, body } = renderNote(note, { parent });
-    text = frontmatter + body;
-  }
-  if (text != null) {
-    try {
-      await call("atomd.vault.modify", { path, text, ifHash });
-    } catch (e) {
-      // atomd rejects with a message; NSH gives it its own code.
-      const err = e as { code?: string; message?: string };
-      if (!`${err?.code ?? ""} ${err?.message ?? e}`.includes("ERR_CONFLICT")) throw e;
-      // Changed while we worked: left as it is, tried again next run.
-      run.failed.add(note.noteId);
-      counts.conflicts++;
-      return;
-    }
-  }
-  known.set(note.noteId, { path, updated, ignore: false });
-  if (existing) counts.updated++;
-  else counts.created++;
-}
-
-/** Child cards whose parent came later in the run get their `parent` link. */
-async function linkOrphans(orphans: [child: string, parent: string][], known: Map<string, Known>, seen: Map<string, string | null>) {
-  // A queued link stays while this run didn't bring its child or brought it with the same parent.
-  const queued = ((await call("atomd.storage.get", { scope: "vault", key: LINKS_KEY })) ?? []) as [string, string][];
-  const stored = queued.filter(([child, parent]) => !seen.has(child) || seen.get(child) === parent);
-  const later: [string, string][] = [];
-  const pairs = new Map([...stored, ...orphans].map(([c, p]) => [c, p] as [string, string]));
-  for (const [childId, parentId] of pairs) {
-    const child = known.get(childId);
-    const parent = known.get(parentId);
-    if (!child || child.ignore) continue;
-    if (!parent) {
-      later.push([childId, parentId]);
-      continue;
-    }
-    const { markdown, hash } = await call("atomd.vault.read", { path: child.path });
-    const end = markdown.startsWith("---\n") ? markdown.indexOf("\n---", 3) : -1;
-    if (end < 0 || /^parent:/m.test(markdown.slice(0, end))) continue;
-    const link = `parent: ${JSON.stringify(`[[${parent.path.replace(/\.md$/i, "")}]]`)}`;
-    const text = `${markdown.slice(0, end)}\n${link}${markdown.slice(end)}`;
-    try {
-      await call("atomd.vault.modify", { path: child.path, text, ifHash: hash });
-    } catch {
-      // Being edited: only the link is tried again next run.
-      later.push([childId, parentId]);
-    }
-  }
-  if (later.length || queued.length) {
-    await call("atomd.storage.set", { scope: "vault", key: LINKS_KEY, value: later.slice(0, 5000) });
-  }
-}
-
-async function sync(full: boolean) {
-  if (running) {
-    notify(t("notice.running"));
-    return;
-  }
-  const settings = await getSettings<Settings>();
-  if (!settings.token?.trim()) {
-    notify(t("notice.noToken"));
-    return;
-  }
-  running = true;
-  const counts: Counts = { created: 0, updated: 0, unchanged: 0, deleted: 0, skipped: 0, conflicts: 0, failedFiles: 0, pending: 0 };
-  try {
-    status(t("status.preparing"));
-    const known = await knownNotes();
-    if (!known) {
-      notify(t("notice.indexing"));
-      return;
-    }
-    const state = await readState();
-    const retry = ((await call("atomd.storage.get", { scope: "vault", key: RETRY_KEY })) ?? []) as string[];
-    const run: Run = { retry: new Set(retry), failed: new Set() };
-    const since = full ? null : state.lastSync;
-    /** Each note this run brought, with its parent card. */
-    const seen = new Map<string, string | null>();
-    const taken = new Set<string>();
-    const orphans: [string, string][] = [];
-    let cursor: string | null = null;
-    let serverTime: string | null = null;
-    let done = 0;
-    for (;;) {
-      const page = await fetchPage(settings.token, {
-        since,
-        cursor,
-        limit: PAGE_SIZE,
-        includeDeleted: since != null,
-        boxIds: null,
-        scopeTombstones: true,
-      });
-      serverTime ??= page.serverTime;
-      for (const note of page.notes) {
-        seen.set(note.noteId, note.isDel || note.outOfScope ? null : (note.parentNoteId ?? null));
-        await importNote(note, settings, known, taken, orphans, counts, run);
-        run.retry.delete(note.noteId);
-        status(t("status.progress", { count: ++done }));
-      }
-      if (!page.hasMore || !page.nextCursor) break;
-      cursor = page.nextCursor;
-    }
-
-    // Notes to retry that this pull didn't bring (unchanged in Dinox) are
-    // fetched through a full pull; until then they stay on the list.
-    for (const id of run.retry) if (known.has(id)) run.failed.add(id);
-    await call("atomd.storage.set", { scope: "vault", key: RETRY_KEY, value: [...run.failed].slice(0, 5000) });
-    counts.pending = run.failed.size;
-
-    // A full pull has no tombstones: notes gone from Dinox are the ones it didn't list.
-    // An empty listing is far more likely a fault than a deleted account.
-    if (full && settings.deletions && seen.size > 0) {
-      const gone = [...known.entries()].filter(([id, k]) => !seen.has(id) && !k.ignore);
-      if (gone.length > 0) {
-        const ok = await confirm(t("confirm.deleteTitle", { count: gone.length }), {
-          message: t("confirm.deleteMessage"),
-          confirmLabel: t("confirm.delete"),
-          danger: true,
+function vaultIo(token: string, progress: (n: number) => void): Io {
+  return {
+    fetchPage: (req) => fetchPage(token, req),
+    fetchBoxes: () => fetchBoxes(token),
+    async findIds(ignoreKey) {
+      const found = new Map<string, Found>();
+      const fields = ID_KEYS.map((k) => `frontmatter.${k}` as const);
+      for (let cursor: string | null = null; ; ) {
+        const page = await queryFiles({
+          where: { or: fields.map((field) => ({ field, op: "exists" as const })) },
+          select: ["path", ...fields, `frontmatter.${ignoreKey}`],
+          limit: 1000,
+          cursor,
         });
-        if (ok) {
-          for (const [id, k] of gone) {
-            await call("atomd.vault.delete", { path: k.path });
-            known.delete(id);
-            counts.deleted++;
-          }
+        if (!page.ready) return null;
+        for (const row of page.rows) {
+          const fm = (row as { frontmatter?: Record<string, unknown> }).frontmatter ?? {};
+          const id = ID_KEYS.map((k) => fm[k]).find((v) => typeof v === "string" && v.trim());
+          if (typeof id === "string" && !found.has(id.trim())) found.set(id.trim(), { path: row.path, ignore: fm[ignoreKey] === true });
         }
+        if (!page.next) return found;
+        cursor = page.next;
       }
-    }
+    },
+    async read(path) {
+      try {
+        const file = await readFile(path);
+        return { text: file.text ?? "", hash: file.hash };
+      } catch {
+        return null;
+      }
+    },
+    exists: async (path) => (await call("atomd.vault.stat", { path })) != null,
+    create: async (path, text) => (await createFile(path, { text })).hash,
+    write: async (path, text, ifHash) => (await writeFile(path, { text }, ifHash)).hash,
+    rename: async (from, to) => (await renameFile(from, to)).path,
+    trash: (path) => deleteFile(path).then(() => undefined),
+    async attach(path, url, name) {
+      try {
+        const to = `downloads/${downloads++ % 8}-${name}`;
+        await call("atomd.data.download", { url, to }, { timeout: 0 });
+        return (await call("atomd.vault.attach", { to: path, name, from: to }, { timeout: 0 })).link;
+      } catch (e) {
+        console.warn(`dinox-sync: could not download ${url}: ${e}`);
+        return null;
+      }
+    },
+    async daily(day, create) {
+      const note = await call("atomd.vault.periodic", { period: "day", date: day, create });
+      return note?.exists ? note.path : null;
+    },
+    confirm: (count, examples) =>
+      confirm(t("confirm.removeTitle", { count }), { message: t("confirm.removeMessage", { examples: examples.join("、") }), confirmLabel: t("confirm.remove"), danger: true }),
+    progress,
+  };
+}
 
-    // After deletions, so no link points at a note just removed.
-    await linkOrphans(orphans, known, seen);
+// ------------------------------------------------------------ pulling
 
-    await writeState({ lastSync: serverTime ?? state.lastSync, lastRun: new Date().toISOString(), total: known.size });
-    notify(summary(counts));
+let running = false;
+const lastResult = signal<string | null>(null);
+
+const showStatus = (text?: string) => setStatus(text ?? t("status.idle"), { tooltip: t("status.tooltip"), icon: "refresh" });
+
+function summary(r: Result): string {
+  const c = r.counts;
+  const parts = [t("summary.created", { count: c.created }), t("summary.updated", { count: c.updated })];
+  if (c.moved) parts.push(t("summary.moved", { count: c.moved }));
+  if (c.deleted) parts.push(t("summary.deleted", { count: c.deleted }));
+  if (c.ignored) parts.push(t("summary.ignored", { count: c.ignored }));
+  if (c.conflicts) parts.push(t("summary.conflicts", { count: c.conflicts }));
+  if (c.daily) parts.push(t("summary.daily", { count: c.daily }));
+  if (c.failedFiles) parts.push(t("summary.failedFiles", { count: c.failedFiles }));
+  if (c.failed) parts.push(t("summary.failed", { count: c.failed }));
+  return t(r.full ? "summary.full" : "summary.done", { details: parts.join(" · ") });
+}
+
+async function sync(full: boolean, quiet = false) {
+  if (running) return quiet || notify(t("notice.running"));
+  const o = await getSettings<Options>();
+  if (!o.token?.trim()) return quiet || notify(t("notice.noToken"));
+  running = true;
+  showStatus(t("status.syncing", { count: 0 }));
+  try {
+    const kept = await readKept();
+    const records = await readRecords();
+    const result = await pullAll(vaultIo(o.token, (n) => showStatus(t("status.syncing", { count: n }))), await syncSettings(o), kept, records, full);
+    await saveRecords(result.records);
+    await set("state", { ...result.state, lastRun: new Date().toISOString(), total: records.size } satisfies Kept);
+    for (const e of result.errors.slice(0, 20)) console.warn(`dinox-sync: ${e}`);
+    const text = summary(result);
+    lastResult.set(text);
+    if (!quiet || result.counts.created + result.counts.updated + result.counts.deleted + result.counts.failed > 0) notify(text);
   } catch (e) {
-    if (e instanceof DinoxError && e.auth) notify(t("notice.badToken"));
-    else notify(t("notice.failed", { error: e instanceof Error ? e.message : String(e) }));
-    // What was imported stays; the next run pulls the rest (lastSync is unchanged).
+    const message =
+      e instanceof DinoxError && e.auth ? t("notice.badToken")
+      : e instanceof ScopeEmpty ? t("notice.scopeEmpty")
+      : e instanceof IndexNotReady ? t("notice.indexing")
+      : e instanceof BadTemplate ? t("notice.badTemplate", { error: e.message })
+      : t("notice.failed", { error: e instanceof Error ? e.message : String(e) });
+    lastResult.set(message);
+    notify(message);
   } finally {
     running = false;
-    status(null);
-    void drawSettings();
+    showStatus();
   }
 }
 
-function summary(c: Counts) {
-  const parts = [t("summary.created", { count: c.created }), t("summary.updated", { count: c.updated })];
-  if (c.deleted) parts.push(t("summary.deleted", { count: c.deleted }));
-  if (c.skipped) parts.push(t("summary.skipped", { count: c.skipped }));
-  if (c.conflicts) parts.push(t("summary.conflicts", { count: c.conflicts }));
-  if (c.failedFiles) parts.push(t("summary.failedFiles", { count: c.failedFiles }));
-  if (c.pending) parts.push(t("summary.pending", { count: c.pending }));
-  return t("summary.done", { details: parts.join(" · ") });
+/** The next sync starts `days` ago (null: pulls everything). */
+async function resetTo(days: number | null) {
+  const kept = await readKept();
+  const lastSync = days == null ? null : new Date(Date.now() - days * 86_400_000).toISOString();
+  await set("state", { ...kept, lastSync, signature: days == null ? "" : kept.signature });
+  notify(t("notice.reset"));
 }
 
-async function drawSettings() {
-  const state = await readState();
-  const last = state.lastRun ? normalizeTime(state.lastRun)?.replace("T", " ") : null;
-  post("atomd.ui.render", {
-    view: "settings",
-    content: {
-      body: [
-        { type: "text", text: last ? t("settings.lastRun", { time: last, count: state.total }) : t("settings.never"), tone: "muted" },
-        {
-          type: "row",
-          children: [
-            { type: "button", id: "sync", label: t("command.sync"), variant: "primary" },
-            { type: "button", id: "full", label: t("command.full") },
-          ],
-        },
-        { type: "text", text: t("settings.help"), tone: "faint", size: "xs" },
-      ],
-    },
-  });
+// ------------------------------------------------------------ pushing
+
+/** The note a command is about: its menu's, else the open one. */
+async function noteOf(path: string | null): Promise<{ path: string; text: string; hash: string } | null> {
+  const p = path ?? (await readEditor())?.path ?? null;
+  if (!p || !/\.md$/i.test(p)) return null;
+  const file = await readFile(p);
+  return { path: p, text: file.text ?? "", hash: file.hash };
 }
 
-onCommand((id) => {
-  if (id === "dinox-import.sync") void sync(false);
-  else if (id === "dinox-import.full") void sync(true);
+const idOf = (text: string) => {
+  const fm = frontmatterEntries(text);
+  return ID_KEYS.map((k) => scalar(fm, k)).find(Boolean) ?? null;
+};
+
+/** After a push, Dinox's next version of the note is the one to keep. */
+async function pushed(id: string, path: string, hash: string, own: boolean) {
+  const rec = await get<Synced>(`n/${id}`);
+  const next: Synced = rec ? { ...rec, p: path, h: hash, u: "" } : { p: path, h: hash, u: "", ...(own ? { own: true as const } : {}) };
+  delete next.c;
+  await set(`n/${id}`, next);
+}
+
+function failText(e: unknown) {
+  if (e instanceof DinoxError && e.auth) return t("notice.badToken");
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function pushNote(path: string | null) {
+  const { token } = await getSettings<Options>();
+  if (!token?.trim()) return notify(t("notice.noToken"));
+  const note = await noteOf(path);
+  if (!note) return notify(t("notice.noNote"));
+  const id = idOf(note.text);
+  if (!id) return notify(t("notice.pushNoId"));
+  const fm = frontmatterEntries(note.text);
+  const name = note.path.split("/").pop()!.replace(/\.md$/i, "");
+  // A child card has no title of its own in Dinox.
+  const title = fm.has(PARENT_KEY) ? "" : scalar(fm, "title") || name;
+  try {
+    await updateNote(token, { noteId: id, title, contentMd: splitFrontmatter(note.text).body.trim(), tags: tagsOf(note.text) });
+    await pushed(id, note.path, note.hash, false);
+    notify(t("notice.pushed", { id: id.slice(0, 8) }));
+  } catch (e) {
+    notify(t("notice.pushFailed", { error: failText(e) }));
+  }
+}
+
+async function createInDinox(path: string | null) {
+  const { token } = await getSettings<Options>();
+  if (!token?.trim()) return notify(t("notice.noToken"));
+  const note = await noteOf(path);
+  if (!note) return notify(t("notice.noNote"));
+  if (idOf(note.text)) return notify(t("notice.createHasId"));
+  const fm = frontmatterEntries(note.text);
+  const title = scalar(fm, "title") || note.path.split("/").pop()!.replace(/\.md$/i, "");
+  try {
+    const id = await createNote(token, { title, content: splitFrontmatter(note.text).body.trim(), tags: tagsOf(note.text) });
+    await call("atomd.vault.setFrontmatter", { path: note.path, set: { noteId: id } });
+    await pushed(id, note.path, (await readFile(note.path)).hash, true);
+    notify(t("notice.created", { id: id.slice(0, 8) }));
+  } catch (e) {
+    notify(t("notice.createFailed", { error: failText(e) }));
+  }
+}
+
+async function sendSelection(text: string | undefined) {
+  const { token } = await getSettings<Options>();
+  if (!token?.trim()) return notify(t("notice.noToken"));
+  const content = (text ?? "").trim();
+  if (!content) return notify(t("notice.noSelection"));
+  try {
+    await createNote(token, { title: content.split("\n")[0].slice(0, 50), content, tags: [] });
+    notify(t("notice.selectionSent"));
+  } catch (e) {
+    notify(t("notice.createFailed", { error: failText(e) }));
+  }
+}
+
+/** Drops the local edits' claim on the open note: the next sync writes
+ * Dinox's version over it. */
+async function takeDinox(path: string | null) {
+  const note = await noteOf(path);
+  const id = note && idOf(note.text);
+  const rec = id ? await get<Synced>(`n/${id}`) : null;
+  if (!note || !id || !rec) return notify(t("notice.notSynced"));
+  if (!(await confirm(t("confirm.takeTitle"), { message: t("confirm.takeMessage"), confirmLabel: t("confirm.take"), danger: true }))) return;
+  await set(`n/${id}`, { ...rec, h: note.hash, u: "" });
+  // Pull again from just before the version that waits.
+  const kept = await readKept();
+  const waiting = rec.c ? new Date(new Date(rec.c).getTime() - 1000) : null;
+  if (waiting && !Number.isNaN(waiting.getTime()) && kept.lastSync && waiting.toISOString() < kept.lastSync) {
+    await set("state", { ...kept, lastSync: waiting.toISOString() });
+  }
+  await sync(false);
+}
+
+async function openToday() {
+  const today = await call("atomd.vault.periodic", { period: "day", create: true });
+  if (!today) return notify(t("notice.dailyOff"));
+  await openFile(today.path);
+}
+
+onCommand((id, context) => {
+  switch (id) {
+    case "dinox-sync.sync": return void sync(false);
+    case "dinox-sync.full": return void sync(true);
+    case "dinox-sync.reset": return void resetTo(null);
+    case "dinox-sync.push": return void pushNote(context.path);
+    case "dinox-sync.create": return void createInDinox(context.path);
+    case "dinox-sync.send": return void sendSelection(context.selection);
+    case "dinox-sync.takeDinox": return void takeDinox(context.path);
+    case "dinox-sync.today": return void openToday();
+  }
 });
-onSettingsOpened(drawSettings);
-onViewEvent((e) => {
-  if (e.view !== "settings" || e.action !== "press") return;
-  if (e.id === "sync") void sync(false);
-  else if (e.id === "full") void sync(true);
+
+// The status bar item: pressing it syncs.
+host.on<{ view: string }>("atomd.view.event", (e) => {
+  if (e.view === "status") void sync(false);
 });
+showStatus();
+
+// ------------------------------------------------------------ automatic sync
+
+const EVERY_MS = 30 * 60 * 1000;
+let timer: ReturnType<typeof setInterval> | undefined;
+
+async function schedule() {
+  const { autoSync } = await getSettings<Options>();
+  if (timer !== undefined) clearInterval(timer);
+  timer = autoSync ? setInterval(() => void sync(false, true), EVERY_MS) : undefined;
+}
+void schedule();
+onSettingsChanged(() => void schedule());
+
+// ------------------------------------------------------------ the settings page
+
+const page = {
+  kept: signal<Kept | null>(null),
+  conflicts: signal(0),
+  template: signal(""),
+  templateError: signal<string | null>(null),
+  templateSaved: signal(true),
+  scope: signal<Scope>({ enabled: false, ids: [] }),
+  boxes: signal<Box[] | null>(null),
+  boxesError: signal<string | null>(null),
+  reset: signal("1"),
+};
+
+async function loadPage() {
+  page.kept.set(await readKept());
+  page.template.set(await readTemplate());
+  page.templateSaved.set(true);
+  page.templateError.set(null);
+  page.scope.set(await readScope());
+  page.conflicts.set([...(await readRecords()).values()].filter((r) => r.c).length);
+  if (page.scope().enabled) await loadBoxes();
+}
+
+async function loadBoxes() {
+  const { token } = await getSettings<Options>();
+  if (!token?.trim()) return page.boxesError.set(t("notice.noToken"));
+  try {
+    page.boxes.set(await fetchBoxes(token));
+    page.boxesError.set(null);
+  } catch (e) {
+    page.boxesError.set(failText(e));
+  }
+}
+
+async function saveScope(scope: Scope) {
+  page.scope.set(scope);
+  await set("scope", scope);
+  if (scope.enabled && !page.boxes()) await loadBoxes();
+}
+
+async function saveTemplate() {
+  const error = templateError(page.template());
+  page.templateError.set(error);
+  if (error) return;
+  await set("template", page.template() === DEFAULT_TEMPLATE ? null : page.template());
+  page.templateSaved.set(true);
+}
+
+/** Boxes in tree order, each with its depth. */
+function boxTree(boxes: Box[]): [Box, number][] {
+  const ids = new Set(boxes.map((b) => b.id));
+  const kids = new Map<string | null, Box[]>();
+  for (const b of boxes) {
+    const parent = b.parentId && ids.has(b.parentId) ? b.parentId : null;
+    kids.set(parent, [...(kids.get(parent) ?? []), b]);
+  }
+  const out: [Box, number][] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const b of (kids.get(parent) ?? []).sort((x, y) => x.priority - y.priority || x.name.localeCompare(y.name))) {
+      out.push([b, depth]);
+      walk(b.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  return out;
+}
+
+const RESETS = [["1", 1], ["3", 3], ["7", 7], ["30", 30], ["all", null]] as const;
+
+settings(() => {
+  const kept = page.kept();
+  const scope = page.scope();
+  const boxes = page.boxes();
+  return (
+    <Column gap={14}>
+      <Column gap={6}>
+        <Text tone="muted" text={kept?.lastRun ? t("page.lastRun", { time: localStamp(new Date(kept.lastRun)), count: kept.total }) : t("page.never")} />
+        {lastResult() && <Text size="sm" text={lastResult()} />}
+        {page.conflicts() > 0 && <Alert type="warning" message={t("page.conflicts", { count: page.conflicts() })} />}
+        <Row gap={8}>
+          <Button label={t("command.sync")} variant="primary" icon="refresh" onPress={() => void sync(false).then(loadPage)} />
+          <Button label={t("command.full")} onPress={() => void sync(true).then(loadPage)} />
+        </Row>
+      </Column>
+
+      <Separator />
+      <Column gap={8}>
+        <Heading level="h4" text={t("page.scope")} />
+        <Switch label={t("page.scopeOn")} checked={scope.enabled} onChange={(on: boolean) => void saveScope({ ...scope, enabled: on })} />
+        {scope.enabled && <Text size="sm" tone="faint" text={t("page.scopeHelp")} />}
+        {scope.enabled && page.boxesError() && <Alert type="error" message={page.boxesError()} />}
+        {scope.enabled && !boxes && !page.boxesError() && <Text tone="muted" text={t("page.loadingBoxes")} />}
+        {scope.enabled && boxes && boxes.length === 0 && <Text tone="muted" text={t("page.noBoxes")} />}
+        {scope.enabled && boxes &&
+          boxTree(boxes).map(([box, depth]) => (
+            <Row key={box.id} style={{ paddingLeft: depth * 18 }}>
+              <Checkbox
+                label={box.name}
+                checked={scope.ids.includes(box.id)}
+                onChange={(on: boolean) => void saveScope({ ...scope, ids: on ? [...scope.ids, box.id] : scope.ids.filter((id: string) => id !== box.id) })}
+              />
+            </Row>
+          ))}
+      </Column>
+
+      <Separator />
+      <Column gap={8}>
+        <Heading level="h4" text={t("page.template")} />
+        <Text size="sm" tone="faint" text={t("page.templateHelp")} />
+        <Textarea rows={16} value={page.template()} onChange={(v: string) => { page.template.set(v); page.templateSaved.set(false); }} />
+        {page.templateError() && <Alert type="error" message={t("notice.badTemplate", { error: page.templateError() ?? "" })} />}
+        <Row gap={8}>
+          <Button label={t("page.saveTemplate")} variant="primary" disabled={page.templateSaved()} onPress={() => void saveTemplate()} />
+          <Button label={t("page.defaultTemplate")} onPress={() => { page.template.set(DEFAULT_TEMPLATE); page.templateSaved.set(false); }} />
+        </Row>
+      </Column>
+
+      <Separator />
+      <Column gap={8}>
+        <Heading level="h4" text={t("page.reset")} />
+        <Text size="sm" tone="faint" text={t("page.resetHelp")} />
+        <Row gap={8}>
+          <Select value={page.reset()} options={RESETS.map(([value]) => ({ value, label: t(`page.reset.${value}`) }))} onChange={(v: unknown) => page.reset.set(String(v))} />
+          <Button label={t("page.resetButton")} variant="danger" onPress={() => void resetTo(RESETS.find(([v]) => v === page.reset())?.[1] ?? null).then(loadPage)} />
+        </Row>
+      </Column>
+    </Column>
+  );
+});
+
+host.on("atomd.settings.opened", () => void loadPage());

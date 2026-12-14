@@ -1,4 +1,14 @@
 {
   "extends": "./.nsh/tsconfig.json",
+  "compilerOptions": {
+    "jsxImportSource": "atomd",
+    "paths": {
+      "atomd": ["./atomd/index.ts"],
+      "atomd/*": ["./atomd/*"],
+      "nsh": ["./.nsh/types/nsh/index.d.ts"],
+      "nsh/*": ["./.nsh/types/nsh/*.d.ts"],
+      "*": ["./.nsh/types/*.d.ts"]
+    }
+  },
   "include": ["**/*.ts", "**/*.tsx"]
 }
