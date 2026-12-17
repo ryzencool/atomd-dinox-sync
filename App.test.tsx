@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 import type { Note, SyncPage, SyncRequest } from "./src/dinox";
 import { pullAll, type Io, type Settings, type State, type Synced } from "./src/sync";
 import {
-  DEFAULT_TEMPLATE, baseFilename, frontmatterEntries, list, noteFolder, renderTemplate, stripImageQueries, tagsOf,
+  DEFAULT_TEMPLATE, baseFilename, frontmatterEntries, list, noteFolder, renderTemplate, cleanImages, tagsOf,
   templateError, updateDaily, withEntries,
 } from "./src/text";
 
@@ -129,7 +129,10 @@ test("front matter entries are replaced, kept and read", () => {
 });
 
 test("images lose their queries outside code", () => {
-  expect(stripImageQueries("![a](https://x.com/a.png?sig=1#f) `![b](https://x.com/b.png?k=1)`")).toBe("![a](https://x.com/a.png#f) `![b](https://x.com/b.png?k=1)`");
+  expect(cleanImages("![a](https://x.com/a.png?sig=1#f) `![b](https://x.com/b.png?k=1)`")).toBe("![a](https://x.com/a.png#f) `![b](https://x.com/b.png?k=1)`");
+  expect(cleanImages('a <img src="https://x.com/p/a.png?sig=1&amp;x=2" alt="图片" data-src="no" data-type="image"> b')).toBe("a ![图片](https://x.com/p/a.png) b");
+  expect(cleanImages("<img src='my pic.png'>")).toBe("![](<my pic.png>)");
+  expect(cleanImages("`<img src=\"a.png\">` <img alt=\"x\">")).toBe("`<img src=\"a.png\">` <img alt=\"x\">");
 });
 
 test("the daily note's Dinox block gains and loses links", () => {

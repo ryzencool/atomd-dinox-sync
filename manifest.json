@@ -2,7 +2,7 @@
   "$schema": "./atomd/manifest.schema.json",
   "id": "dinox-sync",
   "name": "%plugin.name%",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "%plugin.description%",
   "author": "Dinox",
   "authorUrl": "https://dinoai.chatgo.pro",

@@ -1,5 +1,5 @@
 {
-  "build": 1,
+  "build": 2,
   "capabilities": {
     "host": [
       "atomd.data.download",
@@ -42,5 +42,5 @@
     }
   },
   "theme": "atomd/theme.json",
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

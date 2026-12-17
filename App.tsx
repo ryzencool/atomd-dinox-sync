@@ -394,14 +394,24 @@ function boxTree(boxes: Box[]): [Box, number][] {
 
 const RESETS = [["1", 1], ["3", 3], ["7", 7], ["30", 30], ["all", null]] as const;
 
-settings(() => {
-  const kept = page.kept();
+// The page is made once and its parts drawn again as the signals they
+// read change: read `page.*` where it is used, never into a constant up
+// front (a constant keeps what the page opened with, and a press would
+// start from that old selection).
+const scopeOn = () => page.scope().enabled;
+
+/** Checks or unchecks a box, from the selection as it is now. */
+function toggleBox(id: string, on: boolean) {
   const scope = page.scope();
-  const boxes = page.boxes();
+  const ids = scope.ids.filter((x) => x !== id);
+  void saveScope({ ...scope, ids: on ? [...ids, id] : ids });
+}
+
+settings(() => {
   return (
     <Column gap={14}>
       <Column gap={6}>
-        <Text tone="muted" text={kept?.lastRun ? t("page.lastRun", { time: localStamp(new Date(kept.lastRun)), count: kept.total }) : t("page.never")} />
+        <Text tone="muted" text={page.kept()?.lastRun ? t("page.lastRun", { time: localStamp(new Date(page.kept()!.lastRun!)), count: page.kept()!.total }) : t("page.never")} />
         {lastResult() && <Text size="sm" text={lastResult()} />}
         {page.conflicts() > 0 && <Alert type="warning" message={t("page.conflicts", { count: page.conflicts() })} />}
         <Row gap={8}>
@@ -413,19 +423,15 @@ settings(() => {
       <Separator />
       <Column gap={8}>
         <Heading level="h4" text={t("page.scope")} />
-        <Switch label={t("page.scopeOn")} checked={scope.enabled} onChange={(on: boolean) => void saveScope({ ...scope, enabled: on })} />
-        {scope.enabled && <Text size="sm" tone="faint" text={t("page.scopeHelp")} />}
-        {scope.enabled && page.boxesError() && <Alert type="error" message={page.boxesError()} />}
-        {scope.enabled && !boxes && !page.boxesError() && <Text tone="muted" text={t("page.loadingBoxes")} />}
-        {scope.enabled && boxes && boxes.length === 0 && <Text tone="muted" text={t("page.noBoxes")} />}
-        {scope.enabled && boxes &&
-          boxTree(boxes).map(([box, depth]) => (
+        <Switch label={t("page.scopeOn")} checked={scopeOn()} onChange={(on: boolean) => void saveScope({ ...page.scope(), enabled: on })} />
+        {scopeOn() && <Text size="sm" tone="faint" text={t("page.scopeHelp")} />}
+        {scopeOn() && page.boxesError() && <Alert type="error" message={page.boxesError()} />}
+        {scopeOn() && !page.boxes() && !page.boxesError() && <Text tone="muted" text={t("page.loadingBoxes")} />}
+        {scopeOn() && page.boxes()?.length === 0 && <Text tone="muted" text={t("page.noBoxes")} />}
+        {scopeOn() &&
+          boxTree(page.boxes() ?? []).map(([box, depth]) => (
             <Row key={box.id} style={{ paddingLeft: depth * 18 }}>
-              <Checkbox
-                label={box.name}
-                checked={scope.ids.includes(box.id)}
-                onChange={(on: boolean) => void saveScope({ ...scope, ids: on ? [...scope.ids, box.id] : scope.ids.filter((id: string) => id !== box.id) })}
-              />
+              <Checkbox label={box.name} checked={page.scope().ids.includes(box.id)} onChange={(on: boolean) => toggleBox(box.id, on)} />
             </Row>
           ))}
       </Column>

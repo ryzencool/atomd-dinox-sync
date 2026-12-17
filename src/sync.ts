@@ -3,7 +3,7 @@
 import type { Box, Note, SyncPage, SyncRequest } from "./dinox";
 import {
   DEFAULT_TEMPLATE, PARENT_KEY, baseFilename, frontmatterEntries, layoutSignature, localDay, noteContext, noteFolder,
-  parseTime, previewOf, quotedEntry, remoteImages, renderTemplate, scopeIds, stripImageQueries, templateError,
+  FORMAT, parseTime, previewOf, quotedEntry, remoteImages, renderTemplate, scopeIds, cleanImages, templateError,
   updateDaily, withEntries, withSuffix, fileNameOf, type DailyEntry, type DailyOptions, type Layout,
 } from "./text";
 
@@ -19,6 +19,8 @@ export type Synced = {
   own?: true;
   /** Dinox's `updatedAt` of a version kept out by a local edit. */
   c?: string;
+  /** The `FORMAT` it was written in (none: the first). */
+  v?: number;
   /** Images and the recording it saved, by URL: their links. */
   f?: Record<string, string>;
 };
@@ -137,7 +139,7 @@ function dailyChange(r: Run, day: string | null) {
 /** The note's file text: the template, images saved or their queries gone. */
 async function render(r: Run, note: Note, path: string, rec: Synced | undefined): Promise<{ text: string; files?: Record<string, string> }> {
   let text = renderTemplate(r.s.template, noteContext(note));
-  if (!r.s.attachments) return { text: stripImageQueries(text) };
+  if (!r.s.attachments) return { text: cleanImages(text) };
   const files: Record<string, string> = { ...(rec?.f ?? {}) };
   const urls = [...remoteImages(note.content), ...(note.audioUrl ? [note.audioUrl] : [])];
   for (const url of urls) {
@@ -150,7 +152,7 @@ async function render(r: Run, note: Note, path: string, rec: Synced | undefined)
     if (link) text = text.split(url).join(link);
   }
   for (const url of Object.keys(files)) if (!urls.includes(url)) delete files[url];
-  return { text: stripImageQueries(text), files: Object.keys(files).length ? files : undefined };
+  return { text: cleanImages(text), files: Object.keys(files).length ? files : undefined };
 }
 
 /** The user's own entries (`preserveKeys`), the parent's link and the
@@ -208,7 +210,7 @@ async function pull(r: Run, note: Note) {
     const name = `${baseFilename(note, r.s)}.md`;
     const path = await freePath(r, folder ? `${folder}/${name}` : name, id);
     r.taken.add(path);
-    const first = carry(r, stripImageQueries(renderTemplate(r.s.template, noteContext(note))), null, parentAt?.path ?? null);
+    const first = carry(r, cleanImages(renderTemplate(r.s.template, noteContext(note))), null, parentAt?.path ?? null);
     let hash = await r.io.create(path, first);
     let files: Record<string, string> | undefined;
     if (r.s.attachments && (note.audioUrl || remoteImages(note.content).length)) {
@@ -219,7 +221,7 @@ async function pull(r: Run, note: Note) {
       if (text !== first) hash = await r.io.write(path, text, hash);
     }
     r.found.set(id, { path, ignore: false });
-    setRecord(r, id, { p: path, h: hash, u: note.updateTime, ...(files ? { f: files } : {}) });
+    setRecord(r, id, { p: path, h: hash, u: note.updateTime, v: FORMAT, ...(files ? { f: files } : {}) });
     r.counts.created++;
     if (!note.parentNoteId) dailyChange(r, dayOf(note))?.added.push({ target: target(path), title: note.title.trim() || undefined, preview: previewOf(first) });
     return;
@@ -227,7 +229,7 @@ async function pull(r: Run, note: Note) {
 
   const now = await r.io.read(at.path);
   if (!now) throw new Error(`cannot read ${at.path}`);
-  if (rec && rec.u && rec.u === note.updateTime && rec.h === now.hash && rec.p === at.path) {
+  if (rec && rec.u && rec.u === note.updateTime && rec.h === now.hash && rec.p === at.path && (rec.v ?? 1) === FORMAT) {
     r.counts.unchanged++;
     return;
   }
@@ -256,7 +258,7 @@ async function pull(r: Run, note: Note) {
   const done = await render(r, note, path, rec);
   const text = carry(r, done.text, now.text, parentAt?.path ?? null);
   const hash = text === now.text ? now.hash : await r.io.write(path, text, now.hash);
-  setRecord(r, id, { p: path, h: hash, u: note.updateTime, ...(rec?.own ? { own: true as const } : {}), ...(done.files ? { f: done.files } : {}) });
+  setRecord(r, id, { p: path, h: hash, u: note.updateTime, v: FORMAT, ...(rec?.own ? { own: true as const } : {}), ...(done.files ? { f: done.files } : {}) });
   r.counts.updated++;
   if (!note.parentNoteId) dailyChange(r, dayOf(note))?.added.push({ target: target(path), title: note.title.trim() || undefined, preview: previewOf(text) });
 }

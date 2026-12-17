@@ -286,6 +286,7 @@ export function scopeIds(selected: string[], boxes: Box[]): Set<string> {
  * the next sync is a full one (a template change only changes content). */
 export function layoutSignature(layout: Layout, scope: string[] | null, boxes: Box[] | null): string {
   return JSON.stringify({
+    format: FORMAT,
     layout,
     scope: scope ? [...scope].sort() : null,
     boxes: boxes?.map((b) => [b.id, b.parentId, b.name, b.path]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -390,12 +391,36 @@ function stripQuery(url: string): string {
   return decoded.slice(0, q) + (hash > 0 ? decoded.slice(hash) : "");
 }
 
-/** Images' URLs without their queries (signatures that expire, sizes). */
-export function stripImageQueries(markdown: string): string {
+/** How notes are written: raised when the same Dinox note would be
+ * written differently, so the next sync writes every note again. */
+export const FORMAT = 2;
+
+const entities = (s: string) =>
+  s.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(+c)).replace(/&#x([0-9a-f]+);/gi, (_, c) => String.fromCharCode(parseInt(c, 16)))
+    .replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/** An HTML tag's attribute `name` (not `data-name`), entities read. */
+function attribute(tag: string, name: string): string | null {
+  const m = new RegExp(`(?<![\\w-])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  return m ? entities(m[1] ?? m[2] ?? m[3] ?? "") : null;
+}
+
+/** `<img src alt>` as a Markdown image: an HTML tag shows as code in a
+ * note, not as a picture. A tag without a `src` stays. */
+function imageTags(text: string): string {
+  return text.replace(/<img\b[^>]*>/gi, (tag) => {
+    const src = attribute(tag, "src")?.trim();
+    if (!src) return tag;
+    const alt = (attribute(tag, "alt") ?? "").replace(/[\[\]\r\n]+/g, " ").trim();
+    return `![${alt}](${/[\s()<>]/.test(src) ? `<${src.replace(/[<>]/g, encodeURIComponent)}>` : src})`;
+  });
+}
+
+/** Images as a note shows them: HTML `<img>` tags as Markdown images,
+ * URLs without their queries (signatures that expire, sizes). */
+export function cleanImages(markdown: string): string {
   return outsideCode(markdown, (text) =>
-    text
-      .replace(/(!\[[^\]]*\]\(\s*<?)([^\s)>]+)/g, (_, pre, url) => pre + stripQuery(url))
-      .replace(/(<img\b[^>]*?\bsrc\s*=\s*["']?)([^"'\s>]+)/gi, (_, pre, url) => pre + stripQuery(url)),
+    imageTags(text).replace(/(!\[[^\]]*\]\(\s*<?)([^\s)>]+)/g, (_, pre, url) => pre + stripQuery(url)),
   );
 }
 
