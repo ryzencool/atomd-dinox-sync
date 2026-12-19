@@ -7,9 +7,9 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 
 ## Host calls and posts
 
-- [atomd.editor](reference/host/editor.md): editor.read, editor.insert, editor.replaceSelection, editor.selection, editor.exec, editor.replaceRange, editor.setSelection, editor.textblocks, editor.setMargin, editor.decorate, editor.transaction, editor.paste, editor.willSave, editor.setHeader
-- [atomd.ui](reference/host/ui.md): ui.render, ui.notify, ui.prompt, ui.confirm, ui.pick, ui.status, ui.block, ui.toolbar, ui.modal, ui.setMenu, ui.closeModal, ui.decorateFiles, ui.menu, ui.fileMenu, ui.check, ui.catalog, ui.setLook
-- [atomd.vault](reference/host/vault.md): vault.read, vault.create, vault.write, vault.edit, vault.rename, vault.metadata, vault.delete, vault.links, vault.resolve, vault.stat, vault.files, vault.tasks, vault.status, vault.tags, vault.setFrontmatter, vault.createFolder, vault.copy, vault.setTask, vault.search, vault.attach, vault.periodic
+- [atomd.editor](reference/host/editor.md): editor.read, editor.insert, editor.replaceSelection, editor.selection, editor.exec, editor.replaceRange, editor.setSelection, editor.textblocks, editor.setMargin, editor.decorate, editor.transaction, editor.paste, editor.willSave, editor.setHeader, editor.visibleRange
+- [atomd.ui](reference/host/ui.md): ui.render, ui.notify, ui.prompt, ui.confirm, ui.pick, ui.status, ui.block, ui.toolbar, ui.modal, ui.setMenu, ui.closeModal, ui.decorateFiles, ui.menu, ui.fileMenu, ui.check, ui.catalog, ui.setLook, ui.setBlockState, ui.math
+- [atomd.vault](reference/host/vault.md): vault.read, vault.create, vault.write, vault.edit, vault.rename, vault.metadata, vault.delete, vault.links, vault.resolve, vault.stat, vault.files, vault.tasks, vault.status, vault.tags, vault.setFrontmatter, vault.createFolder, vault.copy, vault.setTask, vault.search, vault.attach, vault.periodic, vault.rows, vault.addRow, vault.updateRow, vault.deleteRow, vault.moveRow, vault.setSection, vault.relink
 - [atomd.workspace](reference/host/workspace.md): workspace.open, workspace.openView, workspace.closeView, workspace.leaves, workspace.get, workspace.apply, workspace.decorate, workspace.popOut, workspace.moveLeaf, workspace.context
 - [atomd.settings](reference/host/settings.md): settings.get, settings.set
 - [atomd.panel](reference/host/panel.md): panel.post
@@ -29,7 +29,9 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 - [atomd.canvas](reference/host/canvas.md): canvas.read, canvas.apply
 - [atomd.voice](reference/host/voice.md): voice.models, voice.transcribe, voice.speak, voice.stop, voice.listen.start, voice.listen.stop, voice.listen.cancel, voice.record.sources, voice.record.start, voice.record.pause, voice.record.resume, voice.record.stop, voice.record.cancel
 - [atomd.audio](reference/host/audio.md): audio.apps
-- [atomd.ai](reference/host/ai.md): ai.models, ai.chat, ai.cancel
+- [atomd.ai](reference/host/ai.md): ai.models, ai.chat, ai.cancel, ai.embed
+- [atomd.export](reference/host/export.md): export.done, export.block
+- [atomd.sync](reference/host/sync.md): sync.reply
 
 ## Events, types and the manifest
 
@@ -50,6 +52,7 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 - [Icon packs](reference/spec/icon-packs.md)
 - [Capabilities (nsh.json)](reference/spec/capabilities-nsh-json.md)
 - [plugins.json](reference/spec/plugins-json.md)
+- [Plugins on every device](reference/spec/plugins-on-every-device.md)
 - [Ribbon](reference/spec/ribbon.md)
 - [Harmless commands](reference/spec/harmless-commands.md)
 - [Command conditions](reference/spec/command-conditions.md)
@@ -68,7 +71,13 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 - [Files](reference/spec/files.md)
 - [Vault changes](reference/spec/vault-changes.md)
 - [Code blocks](reference/spec/code-blocks.md)
+- [Exporters](reference/spec/exporters.md)
+- [Blocks in exports](reference/spec/blocks-in-exports.md)
+- [Pictures from plugins](reference/spec/pictures-from-plugins.md)
+- [Formulas](reference/spec/formulas.md)
 - [Embeds](reference/spec/embeds.md)
+- [Blocks](reference/spec/blocks.md)
+- [Components](reference/spec/components.md)
 - [Dialogs](reference/spec/dialogs.md)
 - [Modals](reference/spec/modals.md)
 - [Toolbars](reference/spec/toolbars.md)
@@ -76,6 +85,8 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 - [Marks in the sidebar](reference/spec/marks-in-the-sidebar.md)
 - [Keys](reference/spec/keys.md)
 - [Pastes and saves](reference/spec/pastes-and-saves.md)
+- [Attachments added](reference/spec/attachments-added.md)
+- [Sync storages](reference/spec/sync-storages.md)
 - [Link previews](reference/spec/link-previews.md)
 - [Links into atomd](reference/spec/links-into-atomd.md)
 - [Plugin data](reference/spec/plugin-data.md)
@@ -85,6 +96,7 @@ Each link is one topic. Read the ones the task needs; `api.d.ts` holds the same 
 - [Running commands](reference/spec/running-commands.md)
 - [Agents](reference/spec/agents.md)
 - [Extending atomd's agent](reference/spec/extending-atomd-s-agent.md)
+- [Skills for the agent](reference/spec/skills-for-the-agent.md)
 - [The chat's `@` sources](reference/spec/the-chat-s-sources.md)
 - [Settings page](reference/spec/settings-page.md)
 - [Settings storage](reference/spec/settings-storage.md)

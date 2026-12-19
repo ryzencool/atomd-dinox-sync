@@ -9,8 +9,9 @@
 //
 // `atomd plugin sync` rewrites this file: keep your code elsewhere.
 
-import { batch, computed, effect, host, signal, untracked } from "nsh";
-import type { IconName, MarginCard, UiAction, UiEvents, UiProps, UiSlots, UiSpec } from "./api";
+import { batch, cleanup, computed, effect, signal, untracked } from "nsh";
+import { host, whenBound } from "./host";
+import type { IconName, MarginCard, TableRow, UiAction, UiEvents, UiExpr, UiProps, UiSlots, UiSpec } from "./api";
 
 const NODE = Symbol.for("atomd/ui:node");
 
@@ -60,6 +61,8 @@ type Slots<T> = T extends keyof UiSlots ? { [S in UiSlots[T] & string]?: Child }
  * `key`, an `id` of your own, and `visible` (a condition atomd checks). */
 export type ElementProps<T extends keyof UiProps, O extends Options = {}> = Text<T, O> & Events<T> & Slots<T> & {
   key?: Key; id?: string; visible?: unknown;
+  /** How it moves, played by atomd with no round trip: `animate({ x: … })`. */
+  animate?: Motion | UiExpr;
 };
 
 const HANDLER = /^on[A-Z]/;
@@ -158,15 +161,59 @@ export function state<T extends Record<string, unknown>>(initial: T): State<T> {
 
 // --------------------------------------------------------------- actions
 
+// ------------------------------------------------- values worked out in atomd
+
+/** A value atomd works out as it draws, from the state or the event, with no
+ * round trip: what `len`, `add`, `cond`… give. */
+export type Expr<T = unknown> = UiExpr & { readonly args?: unknown; readonly __value?: T };
+/** A value, or one atomd works out (`form.show("draft")`, `len(…)`). */
+export type Val<T> = T | Expr<T> | { $state: string } | { $item: string };
+
+/** The event's value in an action's params (`$event`): the whole of it, or
+ * a field of it (`event("key")`). An Input's `onKey` hears `{key, value,
+ * count}`. */
+export const event = <T = unknown>(path = ""): Expr<T> => ({ $event: path });
+/** How many characters a text has, or items a list. */
+export const len = (of: Val<string | readonly unknown[]>): Expr<number> => ({ $computed: "length", args: { list: of } });
+/** The numbers added up. */
+export const add = (...values: Val<number>[]): Expr<number> => ({ $computed: "add", args: { values } });
+/** The numbers multiplied. */
+export const mul = (...values: Val<number>[]): Expr<number> => ({ $computed: "multiply", args: { values } });
+/** `value` kept between `min` and `max`. */
+export const clamp = (value: Val<number>, min?: Val<number>, max?: Val<number>): Expr<number> =>
+  ({ $computed: "clamp", args: { value, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }) } });
+/** A condition atomd checks (`form.is("tab", "done")`, `{ $event: "key", eq: " " }`). */
+export type Test = { $state: string; eq?: unknown; neq?: unknown } | { $event: string; eq?: unknown; neq?: unknown } | { $item: string; eq?: unknown; neq?: unknown } | UiExpr;
+/** `then` while `test` holds, else `otherwise`. */
+export const cond = <T>(test: Test, then: Val<T>, otherwise: Val<T>): Expr<T> => ({ $cond: test, $then: then, $else: otherwise });
+
+/** How an element moves (docs/ui-specs.md, `animate`): an entrance
+ * (`fadeInUp`, `popIn`…), a loop (`spin`, `float`…), an attention move
+ * (`shake`, `press`…) played each time `when` changes, and `x`/`y` (points
+ * from its place) it glides to on a spring as they change. */
+export type Motion = {
+  enter?: string; loop?: string; attention?: string; when?: unknown;
+  delay?: number; stagger?: number; duration?: number;
+  x?: Val<number>; y?: Val<number>;
+};
+/** An element's `animate`: `<Box animate={animate({ x: mul(len(form.show("draft")), -7) })}>`. */
+export const animate = (motion: Motion): Motion => motion;
+
 /** Actions atomd runs itself, with no round trip: `onPress={act.open(path)}`. */
 export const act = {
+  /** Puts the caret into the `Input` or `Textarea` whose `id` is `id`. */
+  focus: (id: string): UiAction => ({ action: "focus", params: { id } }),
+  /** Plays a short sound: one of atomd's (`typewriter.key`, `typewriter.return`,
+   * `click`, `success`…), an audio file of the vault, or an https address. */
+  playSound: (sound: Val<string>, options: { volume?: Val<number>; rate?: Val<number> } = {}): UiAction =>
+    ({ action: "playSound", params: { sound, ...options } }),
   /** Opens a note or a file (vault path) or a web address. */
   open: (target: string): UiAction => ({ action: "open", params: target.includes("://") ? { url: target } : { path: target } }),
   /** Runs a command (`atomd:new-note`, `<plugin>:<command>`); one that isn't
    * harmless asks first, in atomd's words. */
   command: (id: string): UiAction => ({ action: "command", params: { id } }),
   /** Sets a field of the surface's state. */
-  set: <T extends Record<string, unknown>, K extends keyof T & string>(s: State<T>, field: K, value: T[K]): UiAction =>
+  set: <T extends Record<string, unknown>, K extends keyof T & string>(s: State<T>, field: K, value: T[K] | Expr<T[K]> | Expr): UiAction =>
     ({ action: "setState", params: { statePath: s.bind(field).$bindState, value } }),
   /** Runs `action` after asking (`message`, its `title`). */
   confirm: (action: UiAction, message: string, title?: string, danger = false): UiAction =>
@@ -294,7 +341,9 @@ export function toolbar(buttons: () => BarButton[]) {
 /** Runs `done` when the surface being drawn goes (its tab closes, the
  * block scrolls away and is dropped). Outside a surface, never. */
 export function onGone(done: () => void) {
-  drawing?.cleanups.push(done);
+  if (drawing) drawing.cleanups.push(done);
+  // In an NSH view (a panel, a component): when its owner goes.
+  else cleanup(done);
 }
 
 const routes = new Map<string, Surface>();
@@ -555,7 +604,7 @@ export type Loaded<T> = {
 
 /** What makes a loaded value stale: the vault's files once atomd's index
  * has them (`vault`), the editor's document (`editor`), settings. */
-export type Staleness = "vault" | "editor" | "settings" | "plugin";
+export type Staleness = "vault" | "editor" | "settings" | "plugin" | "block";
 
 const STALE: Record<Staleness, string[]> = {
   vault: ["atomd.vault.changed"],
@@ -563,6 +612,8 @@ const STALE: Record<Staleness, string[]> = {
   settings: ["atomd.settings.changed"],
   // In a panel: what the plugin tells it (`connect().changed` picks `serve`'s news).
   plugin: ["atomd.panel.message"],
+  // A placed block's tables changed (`Placed.changed` picks its own).
+  block: ["atomd.block.changed"],
 };
 /** One reason to load again: a kind, or a kind and which of its events
  * count (`when(data, name)`: e.g. only changes to notes a query reads). */
@@ -700,7 +751,8 @@ const WORDS: Record<string, Record<string, string>> = {
   "zh-CN": { unavailable: "库的索引还没准备好。", retry: "重试", empty: "这里还没有内容", indexing: "正在索引库…", conflict: "内容刚被改过，已显示最新的。", denied: "插件没有这个权限。", failed: "没有成功：%s" },
   "zh-TW": { unavailable: "庫的索引還沒準備好。", retry: "重試", empty: "這裡還沒有內容", indexing: "正在索引庫…", conflict: "內容剛被改過，已顯示最新的。", denied: "外掛沒有這個權限。", failed: "沒有成功：%s" },
 };
-const appLocale = signal(String((host.params as { locale?: string }).locale ?? "en"));
+const appLocale = signal("en");
+whenBound((h) => appLocale.set(String((h.params as { locale?: string }).locale ?? "en")));
 host.on<{ locale: string }>("atomd.app.changed", (app) => { if (app.locale !== appLocale()) appLocale.set(app.locale); });
 /** The app's language, as a signal: a surface that read it draws again
  * when it changes. */
@@ -762,15 +814,151 @@ function keepBlock(route: string) {
   while (blockOrder.length > BLOCKS_MAX) routes.get(blockOrder.shift()!)?.close();
 }
 
+/** A placed block's own (`contributes.blocks`): its inputs as bound in this
+ * vault, and its state where it is placed. */
+export type Placed<I, S> = {
+  /** Its inputs: a table `{path, table}` (give it to `rowsOf`), a field its
+   * id (`row.cells[inputs.date]`), a value as chosen; `null` for an optional
+   * one left unbound. */
+  inputs: I;
+  /** Its state as last saved (16 KB at most), or null. */
+  state: S | null;
+  /** Keeps `state` where it is placed: in the table's view, in the note's block. */
+  save(state: S): Promise<null>;
+  /** When a table its inputs bind changed (its rows or fields), for a
+   * `resource`'s `reloadOn`: `resource(() => rowsOf(inputs.cards), { reloadOn: [view.changed] })`. */
+  changed: Reload;
+};
+/** A table's view drawn by one of the plugin's blocks. */
+export type TableView<I, S> = Placed<I, S> & {
+  key: string;
+  block: string;
+  /** The table showing it (vault path). */
+  path: string;
+  /** The row selected in the table, as `rowsOf` gives rows; null when none. */
+  selected: () => TableRow | null;
+};
+/** What a block keeps of its state across versions: `stateVersion` saved
+ * with it, and `migrate` from an older one (none: the old state is dropped). */
+export type BlockOptions<S> = { stateVersion?: number; migrate?: (old: Record<string, unknown>, from: number) => S | null };
+
+type Rendered = { key: string; block: string; surface: string; path: string; inputs: Record<string, unknown>; state: unknown; selected?: TableRow | null; source?: string };
+const placed = new Map<string, (b: Rendered) => void>();
+const selections = new Map<string, ReturnType<typeof signal<TableRow | null>>>();
+let hearingBlocks = false;
+function hearBlocks() {
+  if (hearingBlocks) return;
+  hearingBlocks = true;
+  host.on<Rendered>("atomd.block.render", (b) => placed.get(`${b.surface}:${b.block}`)?.(b));
+  host.on<{ key: string; selected: TableRow | null }>("atomd.block.selected", (e) => selections.get(e.key)?.set(e.selected));
+  host.on<{ key: string }>("atomd.block.gone", ({ key }) => {
+    selections.delete(key);
+    routes.get(`block:${key}`)?.close();
+  });
+}
+
+function restore<S>(raw: unknown, options: BlockOptions<S>): S | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { $v, ...data } = raw as Record<string, unknown>;
+  const have = typeof $v === "number" ? $v : 0;
+  if (have === (options.stateVersion ?? 0)) return data as S;
+  try { return options.migrate?.(data, have) ?? null; } catch (e) { console.error(`atomd/ui: migrating a block's state: ${String(e)}`); return null; }
+}
+
+function placedOf<I, S>(b: Rendered, options: BlockOptions<S>): Placed<I, S> {
+  return {
+    inputs: b.inputs as I,
+    state: restore<S>(b.state, options),
+    changed: { on: "block", when: (data: { key?: string }) => data?.key === b.key },
+    save: (state: S) => host.call<null>("atomd.ui.setBlockState", {
+      key: b.key, state: options.stateVersion ? { ...state, $v: options.stateVersion } : state,
+    }),
+  };
+}
+
 /** Draws fenced code blocks of `language` (`contributes.codeBlocks`). */
 export function block(language: string, render: (block: CodeBlock) => Child) {
   hearViewEvents();
   host.on<CodeBlock>("atomd.codeblock.render", (b) => {
     if (b.language !== language) return;
-    const route = `block:${b.key}`;
-    keepBlock(route);
-    open(route, () => render(b), (spec) => spec && host.post("atomd.ui.block", { key: b.key, spec }));
+    showBlock(b, () => render(b));
   });
+}
+
+/** A formula atomd asks the plugin to draw (`contributes.math`). */
+export type Formula = { key: string; tex: string; display: boolean; path: string };
+/** A formula's picture: a `data:` image, its size in em of the text around
+ * it, its foot `baseline` em below the line's baseline; or why it can't be
+ * drawn. */
+export type FormulaPicture = { src: string; width: number; height: number; baseline?: number } | { error: string };
+
+/** Draws every formula (`$…$`, `$$…$$`) in notes (`contributes.math`). */
+export function math(render: (formula: Formula) => FormulaPicture | Promise<FormulaPicture>) {
+  host.on<Formula>("atomd.math.render", async (f) => {
+    let picture: FormulaPicture;
+    try { picture = await render(f); } catch (e) { picture = { error: String(e) }; }
+    host.post("atomd.ui.math", { key: f.key, ...picture });
+  });
+}
+
+function showBlock(b: { key: string }, draw: () => Child) {
+  const route = `block:${b.key}`;
+  keepBlock(route);
+  open(route, draw, (spec) => spec && host.post("atomd.ui.block", { key: b.key, spec }));
+}
+
+/** Draws the note blocks of the plugin's block `id` (`contributes.blocks`
+ * with `note` among its `surfaces`: a fence of the word `id`, its body the
+ * bindings), given their inputs and state. */
+export function noteBlock<I extends Record<string, unknown> = Record<string, any>, S extends Record<string, unknown> = Record<string, unknown>>(
+  id: string,
+  render: (block: CodeBlock & Placed<I, S>) => Child,
+  options: BlockOptions<S> = {},
+) {
+  hearViewEvents();
+  hearBlocks();
+  placed.set(`note:${id}`, (b) => {
+    const block = { key: b.key, language: id, source: b.source ?? "", path: b.path, ...placedOf<I, S>(b, options) };
+    showBlock(block, () => render(block));
+  });
+}
+
+/** Draws a table's views of the plugin's block `id` (`contributes.blocks`
+ * with `tableView` among its `surfaces`), given their inputs, state and
+ * the selected row. */
+export function tableView<I extends Record<string, unknown> = Record<string, any>, S extends Record<string, unknown> = Record<string, unknown>>(
+  id: string,
+  render: (view: TableView<I, S>) => Child,
+  options: BlockOptions<S> = {},
+) {
+  hearViewEvents();
+  hearBlocks();
+  placed.set(`tableView:${id}`, (b) => {
+    const selected = signal<TableRow | null>(b.selected ?? null);
+    selections.set(b.key, selected);
+    const view: TableView<I, S> = { key: b.key, block: b.block, path: b.path, selected: () => selected(), ...placedOf<I, S>(b, options) };
+    const route = `block:${b.key}`;
+    open(route, () => render(view), (spec) => spec && host.post("atomd.ui.block", { key: b.key, spec }));
+  });
+}
+
+/** In a panel that draws a block (`contributes.blocks` with `kind: "app"`): the
+ * instance it draws, as `tableView` gives one: its `inputs` as bound in this
+ * vault, its `state`, `save`, the table's `selected` row (a signal read), and
+ * `changed` for a `resource`'s `reloadOn`. The panel reads and writes the bound
+ * table itself (`rowsOf(view.inputs.days)`, `updateRow` …), allowed while it shows.
+ *
+ *     const view = blockInstance<{ days: TableRef; date: string }>();
+ *     const rows = resource(() => rowsOf(view.inputs.days), { reloadOn: [view.changed] });
+ */
+export function blockInstance<I extends Record<string, unknown> = Record<string, any>, S extends Record<string, unknown> = Record<string, unknown>>(
+  options: BlockOptions<S> = {},
+): TableView<I, S> {
+  const b = (host.params as { block?: Rendered }).block;
+  if (!b || typeof b.key !== "string") throw new Error("atomd/ui: blockInstance() is for the panel of a block (contributes.blocks, kind: \"app\")");
+  const selected = signal<TableRow | null>(b.selected ?? null);
+  host.on<{ key: string; selected: TableRow | null }>("atomd.block.selected", (e) => { if (e.key === b.key) selected.set(e.selected); });
+  return { key: b.key, block: b.block, path: b.path, selected: () => selected(), ...placedOf<I, S>(b, options) };
 }
 
 /** An embed of a file atomd asks a plugin to draw (`contributes.embeds`). */

@@ -14,7 +14,7 @@ chart, an editor of its own); a view of elements stays cheaper.
 |---|---|
 | `kind` | `spec` (the default: elements, above) or `app` |
 | `entry` | With `app` only, and needed: the panel's bundle, a relative `.js` path in the package (at most 256 characters) |
-| `source` | Optional on `contributes.views`. The TSX entry used by `atomd plugin build` and `dev`. |
+| `source` | Optional on `contributes.views` and `contributes.blocks`. The TSX entry used by `atomd plugin build` and `dev`. |
 
 Build each panel with `nsh build panels/Stats.tsx -o panels/stats`, and
 ship it: `atomd/assets.ts`, imported by the background bundle, imports it

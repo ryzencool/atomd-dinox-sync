@@ -5,8 +5,8 @@
 Chats with your AI models (API 1.50). Use call. Grant via name or matching pattern in capabilities.host.
 
 ```ts
-Data: void
-Result: AiModel[]
+Data: { kind?: "chat" | "embed" } | void
+Result: AiModel[] | EmbedModel[]
 ```
 
 ### atomd.ai.chat
@@ -25,4 +25,13 @@ Chats with your AI models (API 1.50). Use call. Grant via name or matching patte
 ```ts
 Data: { id: number }
 Result: null
+```
+
+### atomd.ai.embed
+
+Turns text into vectors with your AI models (API 1.68). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { input: string | string[]; model?: string; dimensions?: number }
+Result: Embedded
 ```

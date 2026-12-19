@@ -152,3 +152,21 @@ Changes the window's look for the moment (API 1.62). Use call. Grant via name or
 Data: { set?: string; tokens: Record<string, LookValue | { light: LookValue; dark: LookValue }> | null }
 Result: null
 ```
+
+### atomd.ui.setBlockState
+
+Draws code blocks and file embeds in notes (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { key: string; state: unknown }
+Result: null
+```
+
+### atomd.ui.math
+
+Draws the formulas in notes (API 1.67). Use post. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { key: string; src: string; width: number; height: number; baseline?: number } | { key: string; error: string }
+Result: none
+```

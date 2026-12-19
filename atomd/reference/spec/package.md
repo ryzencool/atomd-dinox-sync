@@ -18,6 +18,9 @@ A signed release, what the community registry installs:
 <id>/
   manifest.json        registry and install index
   plugin.nshpkg        `nsh publish`, by a release key atomd's root certified
+  components.nshpkg    only a plugin that draws in atomd's own engine: the
+                       NSH extension its `components` part is built into,
+                       signed by the same key for its own id
 ```
 
 atomd verifies the package against its plugin root

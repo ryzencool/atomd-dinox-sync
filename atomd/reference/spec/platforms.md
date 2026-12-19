@@ -50,7 +50,8 @@ the plugin with the reason in Settings → Plugins.
   `vision`, `reasoning`, `embed` (Settings → AI) or `stt`, `tts` and
   `listen` (Settings → Voice);
   its value is the model's reference, `<provider>/<model>`, `""` for the
-  default; below, Voice). Without
+  user's default of Settings → AI or Settings → Voice, the menu naming
+  it, "Default (<model>)"; below, Voice). Without
   a `default` a value is `""`, `0`, `false` or the first option. A plugin
   that has settings may call `atomd.settings.get` and `atomd.settings.set`
   without declaring them.
@@ -67,6 +68,29 @@ the plugin with the reason in Settings → Plugins.
   `chart` are drawn by “…”, which comes first: this one's are ignored.").
 - `embeds` (optional, API 1.27): `{extensions: ["xyz"]}`, file types it
   draws inside notes (below, Embeds).
+- `attachments` (optional, API 1.67): `{extensions?: ["png"]}`, the files
+  pasted, dropped or picked into notes it hears of (below, Attachments
+  added). Up to 32 lowercase extensions without `.`; none, every file.
+- `exporters` (optional, API 1.67): `[{id, title, extension, mime?}]`, the
+  file types it exports notes as (below, Exporters). At most 8; `id`
+  lowercase letters, digits and `-`, once per plugin; `extension` without
+  the dot, lowercase letters and digits, at most 16, not `pdf` or `md`.
+- `storages` (optional, API 1.67): `[{id, title, description?}]`, at most
+  4, sync storages it keeps (below, Sync storages). An `id` is lowercase
+  letters, digits and `-`. Settings → Sync offers each beside atomd's own
+  while the plugin is on and may call `atomd.sync.reply`.
+- `math` (optional, API 1.67): `{title?}`, it draws the formulas in notes
+  (`$…$`, `$$…$$`) as pictures: Typst, AsciiMath, chemistry (below,
+  Formulas). `title` (1 to 64 characters) names what formulas are written
+  in. It takes effect while the plugin runs and may call `atomd.ui.math`;
+  when several do, the first (by id) draws them and the others' row in
+  Settings says so.
+- `blocks` (optional, API 1.64): `[{id, title, surfaces, inputs, kind?,
+  entry?, source?}]`, blocks placed in the vault, each bound to data where
+  it is placed (below, Blocks). At most 32; `surfaces` `tableView` (a data
+  table's view) and `note` (a note's fenced block, the fence's word its
+  `id`). `kind: "app"` with an `entry` makes its table view a panel
+  (below, Blocks, A block drawn by a panel).
 
 - `toolbarItems`, `toolbarLayouts` (optional, API 1.3): its buttons in
   atomd's toolbars, and whole toolbar layouts (below, Toolbars).

@@ -125,3 +125,12 @@ Dresses notes above their titles (API 1.62). Use call. Grant via name or matchin
 Data: { path: string; header: NoteHeader | null }
 Result: null
 ```
+
+### atomd.editor.visibleRange
+
+Sees which part of the open note shows (API 1.70). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string }
+Result: { from: number; to: number } | null
+```

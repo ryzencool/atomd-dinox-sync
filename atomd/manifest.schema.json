@@ -163,6 +163,20 @@
       ],
       "type": "object"
     },
+    "AttachmentsSpec": {
+      "description": "`contributes.attachments`: the files pasted, dropped or picked into\nnotes a plugin hears of (`atomd.attachment.added`).",
+      "properties": {
+        "extensions": {
+          "default": [],
+          "description": "Lowercase extensions without `.` (`png`); none, every file.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "BarRow": {
       "anyOf": [
         {
@@ -200,6 +214,71 @@
         }
       ],
       "description": "A row of the bar: its keys (a row that scrolls sideways), or keys at its\nstart, middle and end."
+    },
+    "BlockSpec": {
+      "additionalProperties": false,
+      "description": "A block (`contributes.blocks`).",
+      "properties": {
+        "component": {
+          "default": null,
+          "description": "The component of the plugin's components part that draws it\n(`docs/plugin-components.md` 8.1), by its exported name. Where the\ncomponent can't run, its `kind` draws it: `\"spec\"` the background's\ncode, `\"app\"` a panel; with no `kind` it has no other drawing\n(desktop only, [`Self::sandbox_drawn`]). With a component a block\nmay be placed in notes whatever its kind.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "entry": {
+          "default": null,
+          "description": "A panel's bundle (`kind: \"app\"`): a `.js` file in the package.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Its id: lowercase letters, digits and `-` (`journal`). A table view\nnames it `<plugin>/<id>`; a note's code block is written in it as\nthe fence's language.",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/InputSpec"
+          },
+          "description": "What it needs, by name, in the order the binding form shows them.",
+          "type": "object"
+        },
+        "kind": {
+          "default": null,
+          "description": "How its table view is drawn: `spec` (or none), by the plugin's\nbackground code as data (`tableView(id, fn)`); or `app`, a panel:\nits own TSX app, [`Self::entry`], as a view of `kind: \"app\"` is.\nA block has one way of drawing: a panel is a table's view only.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "default": null,
+          "description": "The TSX source atomd builds for this panel.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "surfaces": {
+          "description": "Where it can be placed: `tableView`, `note`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "$ref": "#/$defs/LocalizedText"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "surfaces"
+      ],
+      "type": "object"
     },
     "CodeBlockSpec": {
       "description": "A fenced code block's language a plugin draws (`contributes.codeBlocks`).",
@@ -247,6 +326,25 @@
       ],
       "type": "object"
     },
+    "ComponentsSpec": {
+      "additionalProperties": false,
+      "description": "A plugin's components part (`components`): its entry's source and the\nextension package built from it.",
+      "properties": {
+        "entry": {
+          "description": "The extension package built from it (`components/components.nshpkg`).\nA development build writes the package's module beside it\n(`components/components.js`) and the names it exports\n(`components/components.json`).",
+          "type": "string"
+        },
+        "source": {
+          "description": "The entry's source (`components.tsx`): its default export is what\nthe SDK's `components()` makes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "entry"
+      ],
+      "type": "object"
+    },
     "Contributes": {
       "properties": {
         "agentCommands": {
@@ -289,6 +387,24 @@
           "description": "The methods other plugins may call (1.22.0); calling one starts it.",
           "items": {
             "$ref": "#/$defs/Exposed"
+          },
+          "type": "array"
+        },
+        "attachments": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttachmentsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The files added to notes it hears of, by extension (1.67.0,\n`docs/plugins.md`, Attachments added)."
+        },
+        "blocks": {
+          "description": "Its blocks (1.64.0, `docs/custom-blocks.md`): UI in a table's view\nor a note's code block, with the inputs atomd binds for it.",
+          "items": {
+            "$ref": "#/$defs/BlockSpec"
           },
           "type": "array"
         },
@@ -342,6 +458,13 @@
           },
           "type": "array"
         },
+        "exporters": {
+          "description": "The file types it exports notes as, each an \"Export as …\" beside\nExport to PDF (1.67, `docs/plugins.md`, Exporters).",
+          "items": {
+            "$ref": "#/$defs/ExporterSpec"
+          },
+          "type": "array"
+        },
         "iconPacks": {
           "default": [],
           "description": "Its icon packs, which Settings → General offers (1.12.0).",
@@ -374,6 +497,17 @@
             "$ref": "#/$defs/MarginSpec"
           },
           "type": "array"
+        },
+        "math": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MathSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "It draws the formulas (`$…$`, `$$…$$`) in notes as pictures\n(1.67.0, `docs/plugins.md`, Formulas)."
         },
         "mentions": {
           "description": "Sources of the chat's `@`: context the user adds to a message\n(1.58.0, `docs/chat.md` 10.6).",
@@ -432,6 +566,21 @@
             }
           ],
           "description": "A view in the right sidebar."
+        },
+        "skills": {
+          "default": null,
+          "description": "A folder of skills for atomd's agent (1.65.0, `docs/agent.md` §8):\neach folder in it holding a `SKILL.md` (the Agent Skills format) is\none, used while the plugin is on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "storages": {
+          "description": "Sync storages it keeps (1.67.0, `docs/plugins.md`, Sync storages):\nSettings → Sync offers them beside atomd's own.",
+          "items": {
+            "$ref": "#/$defs/StorageSpec"
+          },
+          "type": "array"
         },
         "submenus": {
           "description": "Its submenus in them (1.18.0).",
@@ -529,12 +678,21 @@
       "type": "string"
     },
     "EditorMarkSpec": {
-      "description": "`contributes.editorMarks`: a pattern and how what it matches looks.",
+      "additionalProperties": false,
+      "description": "`contributes.editorMarks`: a pattern and how what it matches looks\n(`docs/editor-marks.md`). A field this atomd doesn't know is refused:\na plugin that needs a newer one says so (`minAtomdVersion`) rather\nthan half working.",
       "properties": {
         "flags": {
           "default": "",
           "description": "`i`: case-insensitive.",
           "type": "string"
+        },
+        "icon": {
+          "default": null,
+          "description": "Drawn before the shown text, in place of the first hidden\ncharacter: one character today; a picture of the plugin's later\n(API 1.69).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "type": "string"
@@ -547,6 +705,19 @@
         "pattern": {
           "description": "A regular expression (Rust's `regex`: no look-around, no\nbackreferences, linear time).",
           "type": "string"
+        },
+        "press": {
+          "default": false,
+          "description": "A press on the mark sends `atomd.editor.markPress` (API 1.69).",
+          "type": "boolean"
+        },
+        "show": {
+          "default": null,
+          "description": "A named group of `pattern`: while the caret is outside the match,\nonly its text shows, the rest hidden (API 1.69).",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "style": {
           "description": "The style, as `atomd.editor.decorate`'s."
@@ -570,6 +741,38 @@
       },
       "required": [
         "extensions"
+      ],
+      "type": "object"
+    },
+    "ExporterSpec": {
+      "additionalProperties": false,
+      "description": "A file type a plugin exports notes as (`contributes.exporters`).",
+      "properties": {
+        "extension": {
+          "description": "The exported file's extension, without the dot (`html`).",
+          "type": "string"
+        },
+        "id": {
+          "description": "Its id, unique in the plugin (`html`).",
+          "type": "string"
+        },
+        "mime": {
+          "default": null,
+          "description": "The file's media type (`text/html`), for the save dialog.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "Its name in \"Export as <title>…\" (`HTML`)."
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "extension"
       ],
       "type": "object"
     },
@@ -663,6 +866,109 @@
         "id",
         "name",
         "path"
+      ],
+      "type": "object"
+    },
+    "InputKind": {
+      "description": "What a block's input binds to.",
+      "oneOf": [
+        {
+          "enum": [
+            "text",
+            "number",
+            "boolean"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "table",
+          "description": "A table of a `.table` file.",
+          "type": "string"
+        },
+        {
+          "const": "field",
+          "description": "A field of the table its `of` input binds.",
+          "type": "string"
+        },
+        {
+          "const": "folder",
+          "description": "A folder of the vault.",
+          "type": "string"
+        },
+        {
+          "const": "note",
+          "description": "A note of the vault.",
+          "type": "string"
+        },
+        {
+          "const": "choice",
+          "description": "One of its `options`.",
+          "type": "string"
+        }
+      ]
+    },
+    "InputSpec": {
+      "additionalProperties": false,
+      "description": "An input a block declares.",
+      "properties": {
+        "access": {
+          "default": null,
+          "description": "A table's: `read` (the default) or `write`. Binding one that writes\nis allowing the block to change that table.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": {
+          "default": null,
+          "description": "A value's when none is given."
+        },
+        "kinds": {
+          "default": [],
+          "description": "A field's: the field types it takes (none: any).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "of": {
+          "default": null,
+          "description": "A field's: the `table` input it is a field of.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "optional": {
+          "default": false,
+          "description": "It may stay unbound: the block gets `null`.",
+          "type": "boolean"
+        },
+        "options": {
+          "default": [],
+          "description": "A choice's options.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalizedText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What the binding form calls it; its name when none. Its\ntranslations are names a field is matched by too."
+        },
+        "type": {
+          "$ref": "#/$defs/InputKind"
+        }
+      },
+      "required": [
+        "type"
       ],
       "type": "object"
     },
@@ -803,6 +1109,21 @@
         "side",
         "title"
       ],
+      "type": "object"
+    },
+    "MathSpec": {
+      "additionalProperties": false,
+      "description": "`contributes.math`: the plugin draws formulas (an object, for fields\nto come).",
+      "properties": {
+        "title": {
+          "default": null,
+          "description": "What it writes formulas in (`Typst`, `AsciiMath`), as Settings\nnames it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "MentionSourceSpec": {
@@ -970,6 +1291,28 @@
           "type": "array"
         }
       },
+      "type": "object"
+    },
+    "NavLayout": {
+      "description": "The phone's navigation bar on home and the lists it leads to\n(`docs/plugins.md`, Phone navigation bar): a capsule of up to three\nplaces at the start, and up to two at the end, the last of them on a\nfilled disc. A key names one of atomd's actions ([`NAV_ACTIONS`],\n`atomd.home`) or a ribbon button (`<plugin>.<ribbon id>`). The user's\nis setting `toolbar`, key `nav`; a plugin gives presets as a toolbar\nlayout's `nav`.",
+      "properties": {
+        "leading": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "trailing": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "leading"
+      ],
       "type": "object"
     },
     "OpenPolicy": {
@@ -1373,6 +1716,36 @@
       ],
       "type": "object"
     },
+    "StorageSpec": {
+      "additionalProperties": false,
+      "description": "A sync storage a plugin keeps (`contributes.storages`): the vault's\nkey → bytes store, each request answered by the plugin.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalizedText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A line under it there."
+        },
+        "id": {
+          "description": "Lowercase letters, digits and `-`.",
+          "type": "string"
+        },
+        "title": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "Its name in Settings → Sync (\"OneDrive\")."
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
     "SubmenuSpec": {
       "description": "A submenu a plugin's menus may hold: a row opening its own entries\n(`menus.<id>`) and the items it sets with `atomd.ui.setMenu`.",
       "properties": {
@@ -1566,6 +1939,18 @@
         "name": {
           "$ref": "#/$defs/LocalizedText"
         },
+        "nav": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NavLayout"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The phone's navigation bar (`crate::phone_layout::NavLayout`)."
+        },
         "phone": {
           "anyOf": [
             {
@@ -1735,6 +2120,14 @@
         "extensions": {
           "default": [],
           "description": "Files with these extensions (lowercase, without `.`) open in this\nview, a tab each, its state `{path}` (1.19.0).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "for": {
+          "default": [],
+          "description": "A panel's documents (1.71.0): it is in its dock only while the\ndocument focused last is of one of these view types (`note`,\n`table`, `canvas`, `code`, `ui`, `plugin:<id>/<view>`); none: beside\nany document, and none.",
           "items": {
             "type": "string"
           },
@@ -1916,11 +2309,12 @@
             "enum": [
               "onStartup",
               "onUri",
-              "onCall"
+              "onCall",
+              "onAttachment"
             ]
           },
           {
-            "pattern": "^(?:onCommand|onView|onLanguage|onEmbed|onSuggest):[^\\s]{1,128}$",
+            "pattern": "^(?:onCommand|onView|onLanguage|onEmbed|onSuggest|onBlock|onExport|onEditorMark):[^\\s]{1,128}$",
             "type": "string"
           }
         ]
@@ -1946,6 +2340,17 @@
         "string",
         "null"
       ]
+    },
+    "components": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ComponentsSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its components part (`docs/plugin-components.md` 3): code that runs\nin atomd's own engine, an NSH extension package, whose components\natomd places where a declaration names one (`component`)."
     },
     "contributes": {
       "$ref": "#/$defs/Contributes"

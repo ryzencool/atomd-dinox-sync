@@ -188,3 +188,66 @@ Finds and makes daily and periodic notes (API 1.63). Use call. Grant via name or
 Data: { period?: "day" | "week" | "month" | "quarter" | "year"; date?: string; create?: boolean }
 Result: { path: string; exists: boolean; created: boolean } | null
 ```
+
+### atomd.vault.rows
+
+Reads the data tables you bind to its blocks (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: RowsQuery
+Result: TableRows
+```
+
+### atomd.vault.addRow
+
+Changes the data tables you bind to its blocks (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; table?: string; values?: Record<string, unknown>; before?: string | null }
+Result: { id: string; note?: string }
+```
+
+### atomd.vault.updateRow
+
+Changes the data tables you bind to its blocks (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; table?: string; row: string; values: Record<string, unknown> }
+Result: null
+```
+
+### atomd.vault.deleteRow
+
+Changes the data tables you bind to its blocks (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; table?: string; row: string }
+Result: null
+```
+
+### atomd.vault.moveRow
+
+Changes the data tables you bind to its blocks (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; table?: string; row: string; before?: string | null }
+Result: null
+```
+
+### atomd.vault.setSection
+
+Writes under a heading of a note (API 1.64). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; heading: string; text: string; level?: number; create?: boolean }
+Result: null
+```
+
+### atomd.vault.relink
+
+Changes where links to a file lead in notes (API 1.67). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; from: string; to: string }
+Result: { path: string; count: number; hash: string }
+```

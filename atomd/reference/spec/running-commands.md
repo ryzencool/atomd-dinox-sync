@@ -23,7 +23,7 @@ plugin's (its id in `contributes.commands`):
 | `atomd:editor-table-add-row`, `-add-column`, `-delete-row`, `-delete-column`, `atomd:editor-table-delete` | the table bar's items, while the cursor is in a table |
 | `atomd:rename-note` | puts the caret in the open note's title, its name selected: Return renames the file |
 | `atomd:editor-block-<kind>` | turns the block into `<kind>`: `text`, `h1`…, the lists, `quote`, `code`… (as the toolbar's Turn into) |
-| `atomd:new-table` | a new table in the current folder |
+| `atomd:new-database` | opens 新建数据库 for the current folder: its name, and whether the folder's notes are the rows |
 | `atomd:delete-note`, `atomd:copy-path`, `atomd:show-in-finder`, `atomd:open-to-the-right` | the open note's More menu |
 | `atomd:reveal-in-sidebar`, `atomd:collapse-folders` | the sidebar shows the open note; closes every folder |
 

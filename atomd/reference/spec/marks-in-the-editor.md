@@ -55,5 +55,52 @@ every open note, whether or not the plugin runs:
   is refused, with the reason in Settings.
 - No permission: the plugin never sees the text this way.
 
-Not yet: widgets (a chip or button inside the text) wait on NSH
-(longbridge/nsh#2557), and a mark has no tooltip.
+#### Syntax of a plugin's own
+
+A mark can stand for syntax of the plugin's own, `{{issue:123}}` or
+`@ana`, drawn as a chip that hides what it is written with, and pressed
+(API 1.69). The note keeps the text as written; atomd draws it, as it
+draws `#tags`, so a note reads the same on a device without the plugin.
+
+```json
+"editorMarks": [{
+  "id": "issue",
+  "pattern": "\\{\\{issue:(?<n>\\d+)\\}\\}",
+  "show": "n",
+  "icon": "●",
+  "style": { "color": "link", "chip": true },
+  "press": true
+}]
+```
+
+- `show`: a named group of `pattern`. While the caret and the selection
+  are outside the match, only the group's text shows and the rest is
+  hidden; as the caret comes in (or to its edge), the whole match shows,
+  to be edited as text. Not with `line`.
+- `icon`: one character (a symbol, `●`, `★`, `✓`) drawn in place of the
+  match's first hidden character, so the group must not start the match.
+  Needs `show`. A character of two UTF-16 units (most emoji) is refused
+  for now.
+- `style.chip`: a rounded box tinted in the style's `color` (or its
+  `background`), at the theme's corners, as a tag is drawn. Also for
+  `editor.decorate`.
+- `press`: a press on the mark, while it is drawn as a chip, sends
+  `atomd.editor.markPress {id, key, path, version, from, to, text, groups}`
+  to the plugin, started first if it waits (`onEditorMark:<id>`); the
+  caret stays where it was. `groups` holds the pattern's named groups;
+  `from`/`to` are where it is at `version`: give both to
+  `atomd.editor.transaction` and a press turns `{{todo}}` into `{{done}}`
+  as one undo step, moved through what the user typed meanwhile. `key` is
+  the same for the same mark and text. The mark's `id` is then 1 to 32 of
+  a-z, 0-9, -. In the SDK: `onMarkPress(id, fn)` and `replaceMark(press,
+  text)`.
+- Marks that hide text never overlap: over the same text the leftmost
+  wins, then the longest, then the plugin whose id sorts first, then the
+  first in its manifest; the same on every device.
+- A field of `editorMarks` this atomd doesn't know is refused: name the
+  atomd you need (`minAtomdVersion`).
+
+Not yet: a label of the plugin's in place of the text, a picture for the
+icon, and a tooltip wait on NSH placing a view in the text
+(longbridge/nsh#2557); `docs/editor-marks.md` says how they will come,
+without changing what is above.

@@ -29,15 +29,19 @@ agentTools({
   },
 });
 onAgentHook("tool_call", ({ toolName, input }) =>
-  toolName === "edit_note" && String(input.path).startsWith("Archive/") ? { block: true, reason: "The archive is read-only." } : undefined);
+  toolName === "edit" && String(input.path).startsWith("Archive/") ? { block: true, reason: "The archive is read-only." } : undefined);
 onAgentHook("before_agent_start", ({ systemPrompt }) => ({ systemPrompt: systemPrompt + "\n\nAnswer in French." }));
 onAgentEvent("turn_end", ({ turnIndex }, chat) => console.log(chat, turnIndex));
 onAgentCommand("review", async (args, { chat }) => { await agentSend(chat, `Review the open note. ${args}`); });
 ```
 
 - **Tools.** A name is `[a-z][a-z0-9_]*` (64 at most), not one of atomd's
-  own (`search`, `read_note`, `list`, `backlinks`, `edit_note`,
-  `create_note`, `move_note`, `skill`, `task`); 32 a plugin. `parameters`
+  own (`search`, `read`, `ls`, `find`, `grep`, `backlinks`, `edit`,
+  `write`, `mv`, `board`, `bash`, `powershell`, `make_block`,
+  `change_block`, `skill`, `task`, `skill_write`, `skill_edit`); 32 a
+  plugin. The shells (the desktop only: `bash`; on Windows `powershell`,
+  and `bash` with Git Bash) run without asking, as pi's do: a `tool_call`
+  hook is the place to refuse them (check both names). `parameters`
   is the JSON Schema of an object: the model's arguments are checked
   against it before the plugin gets them. A tool that `writes` is asked
   about first, as atomd's own changes are (Settings → AI → Agent). What it

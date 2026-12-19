@@ -294,6 +294,13 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
       await app.host.send("atomd.codeblock.render", { key, language, source, path });
       return key;
     },
+    /** A note shows the plugin's block `block` (`contributes.blocks`, drawn with
+     * `noteBlock`): its key, which `screen({ block })` takes. */
+    noteBlock: async (app: App, block: string, source: string, path = "Demo.md", inputs: Record<string, unknown> = {}) => {
+      const key = `${path}:${block}:${++blockSeq}`;
+      await app.host.send("atomd.block.render", { key, block, surface: "note", path, inputs, state: null, source });
+      return key;
+    },
     /** A panel of `view` calls method `method` of the plugin's `serve`: its answer, or what it
      * threw as an Error. */
     ask: async (app: App, method: string, args?: unknown, view = "panel") => {

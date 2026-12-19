@@ -63,7 +63,7 @@ reports, and gives it the test id `<type>-<id>` (`button-save`,
 | `IconButton` | `icon`, `label`, `variant` (`round`), `submits`; event `press` |
 | `Input` | `value` (bindable), `placeholder`, `multiline`, `autofocus`; event `submit`. Unbound, it empties as its text goes out; bound, it keeps it |
 | `Markdown` | `text`, `sourcePath`: Markdown, read-only (below) |
-| `Image` | `src` (a vault path or an `http(s)` address), `alt`, `width` |
+| `Image` | `src` (a vault path, an `http(s)` address or a `data:` picture, API 1.67; Pictures from plugins), `alt`, `width` |
 | `Table` | `columns` (header texts), `rows`: lists of cells, each text, a number or `{element: id}`; at most 500 rows, 20 columns |
 | `Toggle`, `Checkbox` | `label`, `value` (bindable); event `change` |
 | `Select` | `options: [{value, label?}]` (at most 50), `value` (bindable); event `change` |

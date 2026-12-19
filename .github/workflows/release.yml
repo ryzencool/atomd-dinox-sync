@@ -17,7 +17,7 @@ permissions:
 env:
   # The NSH runtime atomd embeds. A newer CLI stamps packages that older
   # atomd builds refuse to load.
-  NSH_VERSION: v0.9.0
+  NSH_VERSION: v0.10.1
 
 jobs:
   plugin:

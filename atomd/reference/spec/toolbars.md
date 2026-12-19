@@ -72,7 +72,7 @@ when?, active?, items?, surfaces?, width?}]`. Its id in layouts is
 `title`, `active` (over the `active` condition), `disabled`, `hidden`;
 `null` takes a field back. It is forgotten when the plugin stops.
 
-`contributes.toolbarLayouts`: `[{id, name, layouts: {<surface>: [ids]}}]`,
+`contributes.toolbarLayouts`: `[{id, name, layouts: {<surface>: [ids]}, phone?, nav?}]`,
 offered in Settings → Toolbar → **Layout** while the plugin is on. A
 layout sets the surfaces it names; the others stay atomd's. Choosing one
 drops the user's own changes (they start over from it). A plugin of
@@ -163,3 +163,36 @@ list: `toolbarLayouts[].phone`, and the user's in the `toolbar` setting's
   again and again. Any other key (a format, a heading, a list, an insert,
   a plugin's item) brings the keyboard back after it, the caret where it
   was, so writing goes on at once.
+
+#### Phone navigation bar
+
+The bar floating at the foot of the phone's home (and of the lists it
+leads to) is a layout too: `toolbarLayouts[].nav`, and the user's in the
+`toolbar` setting's `nav`, either a bar of its own or the key of the
+preset it follows (`"atomd/daily"`, `"<plugin id>/<layout id>"`).
+
+```json
+"nav": {
+  "leading": ["atomd.home", "atomd.daily", "atomd.menu"],
+  "trailing": ["graph", "atomd.newNote"]
+}
+```
+
+- `leading`: 1 to 3 keys in a capsule at the start; `trailing`: up to 2
+  in a capsule at the end, the last on a filled disc (the main action).
+  `atomd.menu` (the ☰ sheet, where the ribbon, Settings and the rest
+  are) must be on it; a key is there once.
+- A key names an action: atomd's, `atomd.home`, `menu`, `newNote`,
+  `search`, `commands`, `chat` (a new chat with AI), `allNotes`, `tags`,
+  `newFolder`, `settings`, `sync`, and the core plugins' ribbon buttons
+  `daily`, `unique`, `random`; or a ribbon button
+  (`contributes.ribbon`), its own by its short id, another plugin's as
+  `<plugin>.<ribbon id>`. A key whose action is not there (its plugin
+  off, sync not set up) is left out until it is.
+- The same actions fill the ☰ sheet: what a plugin puts in its ribbon,
+  the user can put on the bar. Settings → Toolbar → **Navigation bar**
+  picks a layout (atomd's: default, Daily note, Simple; the plugins'),
+  moves keys, removes them and adds any action to either side.
+- atomd's own bar: `["atomd.home", "atomd.search", "atomd.menu"]`,
+  `["atomd.chat", "atomd.newNote"]`. A note's page keeps its own bar
+  (outline, backlinks, search; edit).

@@ -116,10 +116,22 @@ export type AudioApp = { pid: number; id: string; name: string; input: boolean; 
  * @since API 1.50
  */
 export type AiModel = { id: string; name: string; provider: string; tools: boolean; vision: boolean; reasoning: boolean; context?: number };
-/** One turn of a chat.
+/** One turn of a chat: its text, or (API 1.68) its parts, text and images.
  * @since API 1.50
  */
-export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] };
+/** A piece of a turn: text, or an image for a model that sees (`vision`), only in a user turn: base64 `data` with its `mime`, or a file, `from` its own folder or `path` in the vault (with `atomd.vault.read`). 8 images a chat, 20 MB each.
+ * @since API 1.68
+ */
+export type ChatPart = { type: "text"; text: string } | { type: "image"; data?: string; mime?: string; from?: string; path?: string };
+/** A model of Settings → AI that makes vectors; `id` is "provider/model".
+ * @since API 1.68
+ */
+export type EmbedModel = { id: string; name: string; provider: string };
+/** The vectors, one for each text and in its order.
+ * @since API 1.68
+ */
+export type Embedded = { vectors: number[][]; model: string; usage?: { input: number } };
 /** A model's whole reply, and the tokens it took.
  * @since API 1.50
  */
@@ -386,6 +398,35 @@ export type TasksQuery = {
  * is complete.
  * @since API 1.60
  */
+/** A data table's row as a plugin reads it (`atomd.vault.rows`): `id`, the
+ * primary field's text as `title`, the note it is (a note table's), and its
+ * cells by field id: `row.cells[inputs.status]`.
+ * @since API 1.64
+ */
+export type TableRow = { id: string; title: string; note?: string; cells: Record<string, unknown> };
+/** A data table's field: `type` as `.table` files name it (`text`,
+ * `single_select`, `date`…), a select's `options` by name.
+ * @since API 1.64
+ */
+export type TableField = { id: string; name: string; type: string; options?: string[]; readOnly: boolean };
+/** A page of a table's rows, its fields and how many rows matched.
+ * @since API 1.64
+ */
+export type TableRows = { rows: TableRow[]; fields: TableField[]; total: number };
+/** Which rows of a table (`path`; `table`, a file's other table by name or
+ * id): a view's (by name), those whose cells hold `where`'s values (by
+ * field id), in `sort`'s order, a page.
+ * @since API 1.64
+ */
+export type RowsQuery = {
+  path: string;
+  table?: string;
+  view?: string;
+  where?: Record<string, unknown>;
+  sort?: string | { field: string; desc?: boolean } | (string | { field: string; desc?: boolean })[];
+  limit?: number;
+  offset?: number;
+};
 export type Page<Row> = { rows: Row[]; next: string | null; total?: number; ready: boolean };
 /** A file of `vault.files`. Only `path` is in every row; without
  * `select`, all its own facts are.
@@ -468,12 +509,12 @@ export type VaultChange = { kind: "created" | "modified" | "deleted" | "renamed"
 /** An expression a prop may be: `$state`, `$bindState`, `$item`, `$bindItem`, `$index`, `$cond` (with `$then`, `$else`), `$template`, `$computed` (with `args`) and the directives (docs/ui-specs.md). */
 export type UiExpr = { [key: `$${string}`]: unknown };
 /** A function `$computed` calls. */
-export type UiFunction = "sum" | "average" | "min" | "max" | "sort" | "filter" | "find" | "pluck" | "unique" | "groupCount" | "slice" | "reverse" | "first" | "last" | "includes" | "upper" | "lower" | "trim" | "split" | "keys" | "values";
+export type UiFunction = "sum" | "average" | "min" | "max" | "sort" | "filter" | "find" | "pluck" | "unique" | "groupCount" | "slice" | "reverse" | "first" | "last" | "streak" | "includes" | "length" | "add" | "multiply" | "clamp" | "upper" | "lower" | "trim" | "split" | "keys" | "values" | "today" | "now" | "formatDate" | "addDays" | "weekday" | "daysBetween" | "isToday";
 /** A step after an action went right (`onSuccess`) or wrong (`onError`; `"$error.message"` in a `set` is the error's). */
 export type UiStep = { set: Record<string, unknown> } | { navigate: string } | UiAction;
 /** What an event (or a `watch`) does: atomd changes the state, checks a form, opens, runs a command, goes to a screen, tells the plugin (`emit`), or runs a plugin's method that says `ui: true` (`<plugin>/<method>`). */
 export type UiAction = {
-  action: "setState" | "pushState" | "removeState" | "push" | "pop" | "validateForm" | "emit" | "open" | "command" | "navigate" | "back" | `${string}/${string}`;
+  action: "setState" | "pushState" | "removeState" | "push" | "pop" | "moveItem" | "validateForm" | "focus" | "emit" | "open" | "command" | "navigate" | "back" | "playSound" | "setProperty" | "setTask" | "createNote" | "createPeriodicNote" | "appendToNote" | "setSection" | "addRow" | "updateRow" | "deleteRow" | "moveRow" | `${string}/${string}`;
   params?: Record<string, unknown>;
   confirm?: { title?: string; message: string; confirmLabel?: string; cancelLabel?: string; variant?: "danger" };
   onSuccess?: UiStep | UiStep[];
@@ -516,14 +557,16 @@ export interface UiProps {
   Button: { label: unknown | UiExpr; variant?: "primary" | "secondary" | "outline" | "ghost" | "danger" | UiExpr; icon?: string | UiExpr; disabled?: boolean | UiExpr; loading?: boolean | UiExpr; submits?: string | UiExpr; className?: string | UiExpr; };
   /** a button showing an icon */
   IconButton: { icon: string | UiExpr; label?: unknown | UiExpr; variant?: "round" | UiExpr; submits?: string | UiExpr; className?: string | UiExpr; };
-  /** a text field; Return submits it. Unbound, it empties as its text goes out; bound, it keeps its text */
-  Input: { label?: unknown | UiExpr; value?: string | UiExpr; type?: "text" | "email" | "password" | "number" | "tel" | "url" | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; placeholder?: unknown | UiExpr; multiline?: boolean | UiExpr; autofocus?: boolean | UiExpr; className?: string | UiExpr; };
+  /** a text field; Return submits it. Unbound, it empties as its text goes out; bound, it keeps its text. `key` runs for each key typed in it: {key: "a" | "Enter" | "Backspace" | " " | …, value: its text after, count: keys so far} */
+  Input: { label?: unknown | UiExpr; value?: string | UiExpr; type?: "text" | "email" | "password" | "number" | "tel" | "url" | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; placeholder?: unknown | UiExpr; multiline?: boolean | UiExpr; autofocus?: boolean | UiExpr; ghost?: boolean | UiExpr; className?: string | UiExpr; };
   /** Markdown, read only */
   Markdown: { text: unknown | UiExpr; sourcePath?: string | UiExpr; className?: string | UiExpr; };
   /** an image */
   Image: { src: string | UiExpr; alt?: unknown | UiExpr; width?: number | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
   /** a table; a cell is text, a number or { "element": id } */
   Table: { columns?: unknown[] | UiExpr; rows?: unknown[] | UiExpr; className?: string | UiExpr; };
+  /** an interactive grid over a list of records: sorts by a header's press, searches, pages, selects rows, and edits cells in place (bind `data` so edits write back; `change` runs for each edit) */
+  DataTable: { data: unknown[] | UiExpr; columns: unknown[] | UiExpr; rowKey?: string | UiExpr; sortable?: boolean | UiExpr; filterable?: boolean | UiExpr; pageSize?: number | UiExpr; selectable?: boolean | UiExpr; selection?: unknown[] | UiExpr; striped?: boolean | UiExpr; dense?: boolean | UiExpr; empty?: unknown | UiExpr; className?: string | UiExpr; };
   /** with `pressed`, a button that stays pressed (as a bold button); with `value`, a switch */
   Toggle: { label?: unknown | UiExpr; icon?: string | UiExpr; pressed?: boolean | UiExpr; value?: boolean | UiExpr; variant?: "default" | "outline" | UiExpr; className?: string | UiExpr; };
   /** a checkbox */
@@ -536,6 +579,14 @@ export interface UiProps {
   Progress: { value: number | UiExpr; max?: number | UiExpr; label?: unknown | UiExpr; className?: string | UiExpr; };
   /** a chart drawn from data (its look's box keys style the box around it) */
   Chart: { title?: unknown | UiExpr; chart: unknown | UiExpr; height?: number | UiExpr; legend?: boolean | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
+  /** a picture made of Shapes (its children, each a Shape): a scene of its own size, scaled to the width it is shown at; flat, or isometric (a room, a map, a board seen from above at an angle) */
+  Drawing: { width?: number | UiExpr; height?: number | UiExpr; projection?: "flat" | "isometric" | UiExpr; origin?: unknown | UiExpr; background?: unknown | UiExpr; panZoom?: boolean | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
+  /** one shape of a Drawing (its parent is a Drawing, or a Shape of kind group); positions are the Drawing's points */
+  Shape: { kind: unknown | UiExpr; x?: number | UiExpr; y?: number | UiExpr; z?: number | UiExpr; w?: number | UiExpr; h?: number | UiExpr; d?: unknown | UiExpr; r?: number | UiExpr; rx?: number | UiExpr; ry?: number | UiExpr; points?: unknown[] | UiExpr; text?: unknown | UiExpr; size?: number | UiExpr; weight?: number | UiExpr; align?: "start" | "center" | "end" | UiExpr; src?: string | UiExpr; fill?: unknown | UiExpr; stroke?: unknown | UiExpr; strokeWidth?: number | UiExpr; dash?: unknown[] | UiExpr; radius?: number | UiExpr; opacity?: number | UiExpr; rotate?: number | UiExpr; layer?: number | UiExpr; className?: string | UiExpr; };
+  /** a 3D scene: solids on a ground under one light, seen by a camera a drag turns about its target (a model of a product, a room, a stack of data in 3D) */
+  Scene3D: { objects: unknown[] | UiExpr; camera?: unknown | UiExpr; light?: unknown[] | UiExpr; ground?: boolean | UiExpr; grid?: boolean | UiExpr; background?: unknown | UiExpr; spin?: number | UiExpr; orbit?: boolean | UiExpr; width?: number | UiExpr; height?: number | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
+  /** a short video played in place, made of clips on tracks: json-render's Remotion spec (an intro, a recap, an animated story of data) */
+  Timeline: { composition: unknown | UiExpr; tracks?: unknown[] | UiExpr; clips: unknown[] | UiExpr; autoplay?: boolean | UiExpr; loop?: boolean | UiExpr; controls?: boolean | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
   /** children down (vertical) or across (horizontal) */
   Stack: { direction?: "vertical" | "horizontal" | UiExpr; gap?: number | UiExpr; align?: "start" | "center" | "end" | "stretch" | UiExpr; justify?: "start" | "center" | "end" | "between" | "around" | UiExpr; wrap?: boolean | UiExpr; style?: unknown | UiExpr; className?: string | UiExpr; };
   /** children in columns of equal width, row after row */
@@ -570,8 +621,8 @@ export interface UiProps {
   Tooltip: { content: unknown | UiExpr; text?: unknown | UiExpr; className?: string | UiExpr; };
   /** a button (`trigger`) opening a card with its children (or `content`) */
   Popover: { trigger: unknown | UiExpr; content?: unknown | UiExpr; open?: boolean | UiExpr; className?: string | UiExpr; };
-  /** a text field of several lines */
-  Textarea: { label?: unknown | UiExpr; value?: string | UiExpr; placeholder?: unknown | UiExpr; rows?: number | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; className?: string | UiExpr; };
+  /** a text field of several lines; `key` runs for each key typed in it, as an Input's */
+  Textarea: { label?: unknown | UiExpr; value?: string | UiExpr; placeholder?: unknown | UiExpr; rows?: number | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; autofocus?: boolean | UiExpr; ghost?: boolean | UiExpr; className?: string | UiExpr; };
   /** one of a few options, one under another */
   Radio: { label?: unknown | UiExpr; options: unknown[] | UiExpr; value?: unknown | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; className?: string | UiExpr; };
   /** on or off */
@@ -590,23 +641,27 @@ export interface UiProps {
   Segmented: { options: unknown[] | UiExpr; value?: unknown | UiExpr; className?: string | UiExpr; };
   /** a color picked from swatches */
   ColorPicker: { label?: unknown | UiExpr; value?: string | UiExpr; colors?: unknown[] | UiExpr; className?: string | UiExpr; };
+  /** a day picked from a month's calendar: a button showing it, opening the calendar (previous and next month, Today, Clear) */
+  DatePicker: { label?: unknown | UiExpr; value?: string | UiExpr; min?: string | UiExpr; max?: string | UiExpr; placeholder?: unknown | UiExpr; format?: string | UiExpr; highlight?: unknown[] | UiExpr; checks?: UiCheck[] | UiExpr; validateOn?: "change" | "blur" | "submit" | UiExpr; className?: string | UiExpr; };
 }
 /** The events of each type that sends some, and the value each carries (`press` none). */
 export interface UiEvents {
   Box: { press: null; };
   Button: { press: null; };
   IconButton: { press: null; };
-  Input: { submit: string; change: string; blur: string; };
+  Input: { submit: string; change: string; blur: string; key: null; };
+  DataTable: { change: unknown; rowPress: null; select: unknown; };
   Toggle: { change: boolean; };
   Checkbox: { change: boolean; };
   Select: { change: unknown; };
   Slider: { change: number; };
+  Shape: { press: null; };
   Tabs: { change: unknown; };
   Collapsible: { change: boolean; };
   Dialog: { close: null; };
   Drawer: { close: null; };
   Carousel: { change: number; };
-  Textarea: { change: string; blur: string; };
+  Textarea: { change: string; blur: string; key: null; };
   Radio: { change: unknown; };
   Switch: { change: boolean; };
   Link: { press: null; };
@@ -616,6 +671,7 @@ export interface UiEvents {
   Pagination: { change: number; };
   Segmented: { change: unknown; };
   ColorPicker: { change: string; };
+  DatePicker: { change: string; };
 }
 /** The named slots of each type that has some (its default slot is `children`). */
 export interface UiSlots {
@@ -1101,7 +1157,7 @@ export interface HostCalls {
   /** Chats with your AI models.
    * @since API 1.50
    */
-  "atomd.ai.models": { data: void; result: AiModel[] };
+  "atomd.ai.models": { data: { kind?: "chat" | "embed" } | void; result: AiModel[] | EmbedModel[] };
   /** Chats with your AI models.
    * @since API 1.50
    */
@@ -1110,6 +1166,10 @@ export interface HostCalls {
    * @since API 1.50
    */
   "atomd.ai.cancel": { data: { id: number }; result: null };
+  /** Turns text into vectors with your AI models.
+   * @since API 1.68
+   */
+  "atomd.ai.embed": { data: { input: string | string[]; model?: string; dimensions?: number }; result: Embedded };
   /** Checks UI specs.
    * @since API 1.55
    */
@@ -1134,6 +1194,54 @@ export interface HostCalls {
    * @since API 1.63
    */
   "atomd.vault.periodic": { data: { period?: "day" | "week" | "month" | "quarter" | "year"; date?: string; create?: boolean }; result: { path: string; exists: boolean; created: boolean } | null };
+  /** Reads the data tables you bind to its blocks.
+   * @since API 1.64
+   */
+  "atomd.vault.rows": { data: RowsQuery; result: TableRows };
+  /** Changes the data tables you bind to its blocks.
+   * @since API 1.64
+   */
+  "atomd.vault.addRow": { data: { path: string; table?: string; values?: Record<string, unknown>; before?: string | null }; result: { id: string; note?: string } };
+  /** Changes the data tables you bind to its blocks.
+   * @since API 1.64
+   */
+  "atomd.vault.updateRow": { data: { path: string; table?: string; row: string; values: Record<string, unknown> }; result: null };
+  /** Changes the data tables you bind to its blocks.
+   * @since API 1.64
+   */
+  "atomd.vault.deleteRow": { data: { path: string; table?: string; row: string }; result: null };
+  /** Changes the data tables you bind to its blocks.
+   * @since API 1.64
+   */
+  "atomd.vault.moveRow": { data: { path: string; table?: string; row: string; before?: string | null }; result: null };
+  /** Writes under a heading of a note.
+   * @since API 1.64
+   */
+  "atomd.vault.setSection": { data: { path: string; heading: string; text: string; level?: number; create?: boolean }; result: null };
+  /** Draws code blocks and file embeds in notes.
+   * @since API 1.64
+   */
+  "atomd.ui.setBlockState": { data: { key: string; state: unknown }; result: null };
+  /** Changes where links to a file lead in notes.
+   * @since API 1.67
+   */
+  "atomd.vault.relink": { data: { path: string; from: string; to: string }; result: { path: string; count: number; hash: string } };
+  /** Exports notes as files of its kind.
+   * @since API 1.67
+   */
+  "atomd.export.done": { data: { seq: number; data?: string; from?: string; error?: string }; result: null };
+  /** Draws its blocks in exported notes.
+   * @since API 1.67
+   */
+  "atomd.export.block": { data: { seq: number; items: { key: string; src?: string; text?: string }[] }; result: null };
+  /** Keeps your vault's synced data in a storage of its own.
+   * @since API 1.67
+   */
+  "atomd.sync.reply": { data: { seq: number; data?: string | null; entries?: { key: string; size: number; modified?: number }[]; size?: number | null; folders?: string[]; error?: { kind: "transient" | "busy" | "unavailable" | "auth" | "quota" | "permanent"; message: string; retryAfter?: number } }; result: null };
+  /** Sees which part of the open note shows.
+   * @since API 1.70
+   */
+  "atomd.editor.visibleRange": { data: { path: string }; result: { from: number; to: number } | null };
 }
 
 /** Posts (`host.post(name, data)`), without a result. */
@@ -1186,4 +1294,8 @@ export interface HostPosts {
    * @since API 1.56
    */
   "atomd.agent.toolUpdate": Pick<HostCalls["atomd.agent.toolUpdate"], "data">;
+  /** Draws the formulas in notes.
+   * @since API 1.67
+   */
+  "atomd.ui.math": { data: { key: string; src: string; width: number; height: number; baseline?: number } | { key: string; error: string } };
 }

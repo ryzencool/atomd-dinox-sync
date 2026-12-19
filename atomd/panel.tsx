@@ -245,12 +245,16 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
   );
 }
 
-/** A checkbox with its label beside it. */
+/** A checkbox with its label beside it; pressing the label checks it too. */
 export function Checkbox(props: { checked: boolean; onChange: (on: boolean) => void; label?: string }) {
   return (
     <View class="flex-row items-center gap-2">
       <BaseCheckbox checked={props.checked} onChange={(e) => props.onChange(e.checked)} accessibilityLabel={props.label ?? null} />
-      {props.label ? <NshText class="text-foreground" style={textStyle("base")}>{props.label}</NshText> : null}
+      {props.label ? (
+        <View class="shrink" onPress={() => props.onChange(!props.checked)}>
+          <NshText class="text-foreground" style={textStyle("base")}>{props.label}</NshText>
+        </View>
+      ) : null}
     </View>
   );
 }

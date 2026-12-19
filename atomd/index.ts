@@ -1,11 +1,12 @@
 // Typed helpers for atomd's plugin API 1 (https://app.dinoai.fun/docs/atomd/dev/reference/host-api/).
 // atomd generates the atomd/ folder; `atomd plugin sync` rewrites it.
-import { host, platform } from "nsh";
+import { platform } from "nsh";
+import { host } from "./host";
 import { locale, type Reload } from "./ui";
 export * from "./ui";
 export * from "./elements";
-import type { Edit, FileBody, FilesQuery, FileRow, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TasksQuery, MarginCard, ViewHeader, NoteHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
-export type { CommandInfo, Edit, NoteHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, OpenDocument, FileContent, FileBody, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, VaultChange, PickItem, SetTask, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+import type { Edit, FileBody, FilesQuery, FileRow, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TasksQuery, RowsQuery, MarginCard, ViewHeader, NoteHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+export type { CommandInfo, Edit, NoteHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, OpenDocument, FileContent, FileBody, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, TableRow, TableField, TableRows, RowsQuery, VaultChange, PickItem, SetTask, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
 
 /** Calls an API and reads its result. */
 export function call<K extends keyof HostCalls>(
@@ -60,7 +61,12 @@ export type ViewEvent = {
  * where links point may have changed (or the first index finished). */
 export type VaultChanged = { changes: VaultChange[]; all: boolean; links: boolean };
 
-export const params = host.params as HostParams;
+export const params = new Proxy({} as HostParams, {
+  get: (_, key) => (host.params as Record<PropertyKey, unknown>)[key],
+  has: (_, key) => key in (host.params as object),
+  ownKeys: () => Reflect.ownKeys(host.params as object),
+  getOwnPropertyDescriptor: (_, key) => Reflect.getOwnPropertyDescriptor(host.params as object, key),
+});
 
 /** Where the plugin runs, under Obsidian's names (its `Platform`), from
  * NSH's `platform`: fixed while it runs. `isPhone` and `isTablet` are the
@@ -193,6 +199,36 @@ export const eachTask = (query: Omit<TasksQuery, "cursor"> = {}): AsyncGenerator
 /** Updates a task in one edit. Needs `atomd.vault.setTask`. */
 export const setTask = (task: SetTask) => call("atomd.vault.setTask", task);
 
+/** A data table as a block's `table` input gives it: its file and table. */
+export type TableRef = { path: string; table?: string };
+/** A page of a table's rows, cells by field id (`row.cells[inputs.status]`):
+ * a view's (`view`), those holding `where`'s values, in `sort`'s order. A
+ * table bound to one of its blocks, or any when it may read files (API 1.64). */
+export const rowsOf = (table: TableRef, query: Omit<RowsQuery, "path" | "table"> = {}) =>
+  call("atomd.vault.rows", { ...query, path: table.path, table: table.table });
+/** Adds a row (`values` by field id) above `before` (none: last); its id,
+ * and in a note table the note made for it (`note`, named by its title, in
+ * the table's folder for new notes). A table bound with `access: "write"`
+ * (API 1.64). */
+export const addRow = (table: TableRef, values: Record<string, unknown> = {}, before?: string | null) =>
+  call("atomd.vault.addRow", { path: table.path, table: table.table, values, before });
+/** Sets cells of row `row` (`values` by field id), as one undo step (API 1.64). */
+export const updateRow = (table: TableRef, row: string, values: Record<string, unknown>) =>
+  call("atomd.vault.updateRow", { path: table.path, table: table.table, row, values });
+/** Deletes row `row` (not a note table's: its notes are its rows) (API 1.64). */
+export const deleteRow = (table: TableRef, row: string) =>
+  call("atomd.vault.deleteRow", { path: table.path, table: table.table, row });
+/** Moves row `row` above `before` (none: last) (API 1.64). */
+export const moveRow = (table: TableRef, row: string, before?: string | null) =>
+  call("atomd.vault.moveRow", { path: table.path, table: table.table, row, before });
+
+/** Writes `text` under heading `heading` (no `#`) of note `path`: what
+ * was there up to the next heading as high goes. The heading (`level`, 2:
+ * `##`) and the note are made when missing, unless `create` is false.
+ * Needs `atomd.vault.setSection` (API 1.64). */
+export const setSection = (path: string, heading: string, text: string, opts: { level?: number; create?: boolean } = {}) =>
+  call("atomd.vault.setSection", { path, heading, text, ...opts });
+
 /** atomd's commands and the on plugins'. Needs atomd.commands.list (API 1.29). */
 export const listCommands = () => call("atomd.commands.list", undefined);
 
@@ -233,6 +269,37 @@ export const onNoteHeader = (fn: (path: string) => NoteHeader | null | Promise<N
 export const onNoteHeaderPress = (fn: (id: string, path: string) => void) =>
   host.on<{ view: string; id: string; action: string; path?: string }>("atomd.view.event", (e) => {
     if (e.view === "header" && e.action === "press" && e.path) fn(e.id, e.path);
+  });
+
+/** A press on one of your `editorMarks` that has `press` (API 1.69). */
+export interface MarkPress {
+  /** The mark's id in your manifest. */
+  id: string;
+  /** The same for the same mark and text. */
+  key: string;
+  /** The note it is in. */
+  path: string;
+  /** The match: where it is at `version`, its text and named groups. */
+  version: number;
+  from: number;
+  to: number;
+  text: string;
+  groups: Record<string, string>;
+}
+
+/** Mark `id` of your `editorMarks` (with `press: true`) was pressed (API 1.69). */
+export const onMarkPress = (id: string, fn: (press: MarkPress) => void) =>
+  host.on<MarkPress>("atomd.editor.markPress", (d) => {
+    if (d.id === id) fn(d);
+  });
+
+/** Puts `text` in place of the pressed mark, as one undo step, moved
+ * through what the user typed since. Needs `atomd.editor.transaction`. */
+export const replaceMark = (press: MarkPress, text: string) =>
+  call("atomd.editor.transaction", {
+    path: press.path,
+    version: press.version,
+    changes: [{ from: press.from, to: press.to, text }],
   });
 
 /** The user ran one of the commands in your manifest (quick open, a hotkey or a menu). */
@@ -632,6 +699,22 @@ export const onPaste = (fn: (p: Paste) => string | boolean | void | Promise<stri
       }).catch(() => {});
     }
   });
+
+/** Files pasted, dropped or picked into a note, already saved and linked there (`contributes.attachments`). */
+export type AttachmentAdded = {
+  note: string;
+  files: { path: string; name: string; mime: string; size: number }[];
+  source: "paste" | "drop" | "pick";
+};
+
+/** Hears of the files added to notes (`contributes.attachments`, API 1.67). Nothing waits for the handler: change
+ * where their links lead with `relink`. */
+export const onAttachment = (fn: (e: AttachmentAdded) => void | Promise<void>) =>
+  host.on<AttachmentAdded>("atomd.attachment.added", fn);
+
+/** In note `path`, the links, images and embeds that lead to `from` (a vault path or an http(s) address) lead to
+ * `to` instead: another file of the vault, or a web address (API 1.67). */
+export const relink = (path: string, from: string, to: string) => call("atomd.vault.relink", { path, from, to });
 
 /** Hears Save (⌘S) first (`contributes.willSave`): the note is saved once the handler is done, or after a second. */
 export const onWillSave = (fn: (e: { seq: number; path: string; version: number }) => void | Promise<void>) =>

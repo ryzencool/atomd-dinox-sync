@@ -53,7 +53,7 @@ export const Button = element("Button", { text: "label" } as const);
 /** a button showing an icon */
 export const IconButton = element("IconButton", {  } as const);
 
-/** a text field; Return submits it. Unbound, it empties as its text goes out; bound, it keeps its text */
+/** a text field; Return submits it. Unbound, it empties as its text goes out; bound, it keeps its text. `key` runs for each key typed in it: {key: "a" | "Enter" | "Backspace" | " " | …, value: its text after, count: keys so far} */
 export const Input = element("Input", {  } as const);
 
 /** Markdown, read only */
@@ -64,6 +64,9 @@ export const Image = element("Image", {  } as const);
 
 /** a table; a cell is text, a number or { "element": id } */
 export const Table = element("Table", {  } as const);
+
+/** an interactive grid over a list of records: sorts by a header's press, searches, pages, selects rows, and edits cells in place (bind `data` so edits write back; `change` runs for each edit) */
+export const DataTable = element("DataTable", {  } as const);
 
 /** with `pressed`, a button that stays pressed (as a bold button); with `value`, a switch */
 export const Toggle = element("Toggle", {  } as const);
@@ -82,6 +85,18 @@ export const Progress = element("Progress", {  } as const);
 
 /** a chart drawn from data (its look's box keys style the box around it) */
 export const Chart = element("Chart", {  } as const);
+
+/** a picture made of Shapes (its children, each a Shape): a scene of its own size, scaled to the width it is shown at; flat, or isometric (a room, a map, a board seen from above at an angle) */
+export const Drawing = element("Drawing", { children: true } as const);
+
+/** one shape of a Drawing (its parent is a Drawing, or a Shape of kind group); positions are the Drawing's points */
+export const Shape = element("Shape", { children: true } as const);
+
+/** a 3D scene: solids on a ground under one light, seen by a camera a drag turns about its target (a model of a product, a room, a stack of data in 3D) */
+export const Scene3D = element("Scene3D", {  } as const);
+
+/** a short video played in place, made of clips on tracks: json-render's Remotion spec (an intro, a recap, an animated story of data) */
+export const Timeline = element("Timeline", {  } as const);
 
 /** children down (vertical) or across (horizontal) */
 export const Stack = element("Stack", { children: true } as const);
@@ -134,7 +149,7 @@ export const Tooltip = element("Tooltip", { children: true } as const);
 /** a button (`trigger`) opening a card with its children (or `content`) */
 export const Popover = element("Popover", { children: true } as const);
 
-/** a text field of several lines */
+/** a text field of several lines; `key` runs for each key typed in it, as an Input's */
 export const Textarea = element("Textarea", {  } as const);
 
 /** one of a few options, one under another */
@@ -163,3 +178,6 @@ export const Segmented = element("Segmented", {  } as const);
 
 /** a color picked from swatches */
 export const ColorPicker = element("ColorPicker", {  } as const);
+
+/** a day picked from a month's calendar: a button showing it, opening the calendar (previous and next month, Today, Clear) */
+export const DatePicker = element("DatePicker", {  } as const);

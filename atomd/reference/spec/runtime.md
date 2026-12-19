@@ -20,3 +20,5 @@
   alike. `atomd.ts` reads it under Obsidian's names (`Platform.isPhone`,
   `isTablet`, `isIosApp`, `isMacOS`…; Platforms, below).
 - `console.*` goes to atomd's log.
+- A plugin's components part runs inside atomd's own engine instead, on
+  the desktop (Components, below); its calls are the plugin's, as above.
