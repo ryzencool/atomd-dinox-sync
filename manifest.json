@@ -9,7 +9,7 @@
   "repo": "ryzencool/atomd-dinox-sync",
   "icon": "icon.png",
   "api": 1,
-  "minApi": "1.63",
+  "minApi": "1.74",
   "activation": [
     "onStartup"
   ],
@@ -28,13 +28,13 @@
         "id": "dinox-sync.push",
         "title": "%command.push%",
         "icon": "send",
-        "when": "noteOpen || fileExtension == 'md'"
+        "when": "documentOpen || fileExtension == 'md'"
       },
       {
         "id": "dinox-sync.create",
         "title": "%command.create%",
         "icon": "note-plus",
-        "when": "noteOpen || fileExtension == 'md'"
+        "when": "documentOpen || fileExtension == 'md'"
       },
       {
         "id": "dinox-sync.send",
@@ -45,7 +45,7 @@
       {
         "id": "dinox-sync.takeDinox",
         "title": "%command.takeDinox%",
-        "when": "noteOpen || fileExtension == 'md'"
+        "when": "documentOpen || fileExtension == 'md'"
       },
       {
         "id": "dinox-sync.reset",
