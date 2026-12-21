@@ -58,7 +58,10 @@ agent.onCommand("review", async (args, { chat }) => { await agent.send(chat, `Re
     starts a run.
   - `before_agent_start {prompt, systemPrompt}`: `{systemPrompt}` replaces
     the system prompt for the run, `{message}` adds a message after the
-    user's.
+    user's (pi's custom message): kept in the chat as `role: "custom"`
+    with the plugin's id, and read again on later runs. A string, or
+    `{content, display?}` (API 2.1): with `display: true` the chat shows
+    it as a line the user opens; otherwise only the model reads it.
   - `context {messages}`: `{messages}` replaces what this request sends
     (not the conversation kept).
   - `tool_call {toolCallId, toolName, input}`: `{block: true, reason?}`
@@ -79,8 +82,8 @@ agent.onCommand("review", async (args, { chat }) => { await agent.send(chat, `Re
   `tool_execution_start {toolCallId, toolName, args}`,
   `tool_execution_end {toolCallId, toolName, result, isError}`,
   `session_compact {summary, tokensBefore, fromPlugin}`,
-  `model_select {model, previous, source}` (`chat` is empty: the model is
-  the agent's, not a chat's).
+  `model_select {model, previous, source}` (to the chat whose model it is;
+  `chat` empty when a plugin set the model new chats start with).
 - **Cards.** A tool's `ui` (a UI spec, as `.ui.json` holds: `{root,
   elements}`; 256 KB at most) is drawn on its card above the text, and
   kept in the chat. Plugins' agents send it in a `tool` update alike.

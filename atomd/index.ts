@@ -1146,13 +1146,14 @@ const appendAgentEntry = (chat: string, customType: string, data?: unknown) =>
 const agentEntries = (chat: string, customType?: string) =>
   call("atomd.agent.listEntries", { chat, customType }) as Promise<AgentEntry[]>;
 
-/** The models atomd's agent may use, and the one it uses. Needs `atomd.agent.listModels`. */
-const agentModels = () =>
-  call("atomd.agent.listModels", undefined) as Promise<{ all: AgentModelInfo[]; current: string | null }>;
+/** The models atomd's agent may use, and the one it uses: in chat `chat` when given (API 2.1),
+ * else for new chats. Needs `atomd.agent.listModels`. */
+const agentModels = (chat?: string) =>
+  call("atomd.agent.listModels", chat === undefined ? undefined : { chat }) as Promise<{ all: AgentModelInfo[]; current: string | null }>;
 
-/** The model atomd's agent uses from its next run (pi's `setModel`; null: the first). Needs
- * `atomd.agent.setModel`. */
-const setAgentModel = (model: string | null) => call("atomd.agent.setModel", { model });
+/** The model atomd's agent uses from its next run (pi's `setModel`; null: the first): chat
+ * `chat`'s own when given (API 2.1), else the one new chats start with. Needs `atomd.agent.setModel`. */
+const setAgentModel = (model: string | null, chat?: string) => call("atomd.agent.setModel", { model, chat });
 
 // --- The API by area, as atomd's host names it (`atomd.<area>.<name>`) ------
 

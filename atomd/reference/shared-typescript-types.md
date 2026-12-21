@@ -288,10 +288,14 @@ export type WorkspaceContext = {
 };
 /** What an agent did to a chat (`docs/chat.md`, 11): upserts keyed by the agent's ids; fields left out stay, `null` clears. */
 export type AgentUpdate =
-  | { type: "message"; id: string; role?: "assistant" | "user"; /** On a `user` message: the host's `messageId` it answers to. */ of?: string; content?: unknown[] | null; append?: { text?: string; thinking?: string }; model?: string | null; usage?: unknown }
+  | { type: "message"; id: string; role?: "assistant" | "user" | "custom"; /** On a `user` message: the host's `messageId` it answers to. */ of?: string; /** On a `custom` message (API 2.1): the plugin that added it, and whether the chat shows it. */ plugin?: string; display?: boolean; content?: unknown[] | null; append?: { text?: string; thinking?: string }; model?: string | null; usage?: unknown }
   | { type: "tool"; id: string; name?: string | null; title?: string | null; kind?: string | null; status?: "pending" | "in_progress" | "completed" | "failed" | "cancelled" | null; input?: unknown; output?: string | null; append?: string; ui?: unknown }
   | { type: "plan"; entries: { content: string; status: "pending" | "in_progress" | "completed" | "cancelled"; priority?: "high" | "medium" | "low" }[] }
   | { type: "usage"; used?: number | null; size?: number | null; cost?: { amount: number; currency: string } | null }
+  /** Tokens spent besides a reply (API 2.1): a summary (`compact`), a helper (`task`), a check (`check`). */
+  | { type: "usage"; kind: string; model?: string | null; usage: { in: number; out: number } }
+  /** What the next replies are made with (API 2.1): kept with the chat, shown on each reply. */
+  | { type: "system"; prompt: string; tools?: unknown[] }
   | { type: "info"; title?: string | null }
   | { type: "state"; state: "running" | "idle" | "requires_action" | "unknown"; stopReason?: "end_turn" | "max_tokens" | "max_turn_requests" | "refusal" | "cancelled" | "error" | string; error?: string };
 /** What a tool gives back (pi's `AgentToolResult`): what the model reads (`content`); its card shows `content`, and `ui` (a UI spec, docs/ui-specs.md) above it when given; `details` is kept for the plugin. `terminate`: stop after this batch of calls, when all of it says so. */
@@ -321,7 +325,7 @@ export type AgentHooks = {
   tool: { data: { toolCallId: string; name: string; args: Record<string, unknown> }; result: AgentToolResult };
   command: { data: { name: string; args: string }; result: null };
   input: { data: { text: string }; result: { action: "continue" } | { action: "transform"; text: string } | { action: "handled" } | null };
-  before_agent_start: { data: { prompt: string; systemPrompt: string }; result: { systemPrompt?: string; message?: string } | null };
+  before_agent_start: { data: { prompt: string; systemPrompt: string }; result: { systemPrompt?: string; message?: string | { content: string; display?: boolean } } | null };
   context: { data: { messages: AgentMessage[] }; result: { messages?: AgentMessage[] } | null };
   tool_call: { data: { toolCallId: string; toolName: string; input: Record<string, unknown> }; result: { block?: boolean; reason?: string; input?: Record<string, unknown> } | null };
   tool_result: { data: { toolCallId: string; toolName: string; input: Record<string, unknown>; content: string; isError: boolean; details?: unknown; ui?: unknown }; result: Partial<AgentToolResult> | null };
@@ -1101,11 +1105,11 @@ export interface HostCalls {
   /** Sees and sets the model of atomd's agent.
    * @since API 2.0
    */
-  "atomd.agent.listModels": { data: void; result: { all: AgentModelInfo[]; current: string | null } };
+  "atomd.agent.listModels": { data: { chat?: string } | void; result: { all: AgentModelInfo[]; current: string | null } };
   /** Sees and sets the model of atomd's agent.
    * @since API 2.0
    */
-  "atomd.agent.setModel": { data: { model: string | null }; result: null };
+  "atomd.agent.setModel": { data: { model: string | null; chat?: string }; result: null };
   /** Proposes changes to your notes for you to review.
    * @since API 2.0
    */

@@ -68,7 +68,7 @@ Result: AgentEntry[]
 Sees and sets the model of atomd's agent (API 2.0). Use call. Grant via exact name in capabilities.host.
 
 ```ts
-Data: void
+Data: { chat?: string } | void
 Result: { all: AgentModelInfo[]; current: string | null }
 ```
 
@@ -77,6 +77,6 @@ Result: { all: AgentModelInfo[]; current: string | null }
 Sees and sets the model of atomd's agent (API 2.0). Use call. Grant via exact name in capabilities.host.
 
 ```ts
-Data: { model: string | null }
+Data: { model: string | null; chat?: string }
 Result: null
 ```
