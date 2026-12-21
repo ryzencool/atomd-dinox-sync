@@ -1016,7 +1016,8 @@ export type ModalAnswer = { button: string | null; state: Record<string, unknown
 
 let modals = 0;
 /** Shows a modal drawing `render` until a button closes it, or `close`
- * (given to `render`) does: `close("picked")` answers as that button. */
+ * (given to `render`) does: `close("picked")` answers as that button.
+ * Waits for the user (no timeout). */
 export async function modal(options: {
   title: string;
   buttons?: { id: string; label: string; variant?: "primary" | "danger" }[];
@@ -1035,7 +1036,7 @@ export async function modal(options: {
   try {
     const answer = await host.call<{ button: string | null; state?: Record<string, unknown> } | null>("atomd.dialog.show", {
       id, title: options.title, spec: first ?? undefined, buttons: options.buttons, size: options.size,
-    });
+    }, { timeout: 0 });
     return { button: answer?.button ?? null, state: { ...surface.state, ...(answer?.state ?? {}) } };
   } finally {
     surface.close();
