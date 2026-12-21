@@ -4,7 +4,7 @@ A list under the caret as the user types after a trigger, as Obsidian's
 `EditorSuggest` (`@` for people or dates, `::` for properties, `:` for
 emoji). atomd's own `/`, `[[` and `#` menus work the same way.
 
-`contributes.suggest` (API 1.6): at most 4, `[{id, trigger, spaces?,
+`contributes.suggest`: at most 4, `[{id, trigger, spaces?,
 startOfLine?}]`.
 
 | Field | |
@@ -17,7 +17,7 @@ startOfLine?}]`.
 atomd finds the trigger itself, as the user types: nothing waits on the
 plugin. Each time the query (the text after the trigger) changes, the
 plugin hears `atomd.suggest.query {suggest, query, seq, path}` and answers
-by calling (or posting) `atomd.suggest.items {seq, items}`, granted with
+by calling (or posting) `atomd.suggest.query {seq, items}`, granted with
 `contributes.suggest`:
 
 | Item field | |
@@ -32,7 +32,7 @@ to an older `seq` is dropped, so a slow plugin never shows a stale list. The
 list keeps the previous items while the plugin answers, so it doesn't
 flicker as the user types, and shows only once items came (none: no list).
 ↑↓ move, Enter or Tab picks, Esc closes. A pick is inserted by atomd (one
-undo step), then the plugin hears `atomd.suggest.select {suggest, query,
+undo step), then the plugin hears `atomd.suggest.selected {suggest, query,
 item, label, path}`; to do more (a link, a block), it edits through
 `editor.replaceRange` as usual.
 

@@ -1,7 +1,7 @@
 # The chat's `@` sources
 
 A plugin adds what the user may pick after `@` in any chat's composer,
-whichever agent answers: cards, web clips, a calendar's days (API 1.58).
+whichever agent answers: cards, web clips, a calendar's days.
 atomd's own sources are open tabs, notes and folders; `/` keeps the
 commands and skills; `+` attaches files.
 
@@ -10,9 +10,9 @@ commands and skills; `+` attaches files.
 ```
 
 ```ts
-import { onMention } from "./atomd";
+import { agent } from "atomd";
 
-onMention("cards", {
+agent.onMention("cards", {
   // What is typed after `@` ("" at first): 20 items at most.
   search: async (query) => (await findCards(query)).map((c) => ({ id: c.id, label: c.title, detail: c.deck })),
   // When the message goes: what the agent reads of it.
@@ -25,7 +25,7 @@ onMention("cards", {
 
 - A source has an `id` (`a-z`, `0-9`, `-`, 32 at most), a `title` shown
   beside its items, an `icon`; 4 a plugin. Declaring one grants
-  `atomd.agent.hookReply`, as for the agent's hooks.
+  `atomd.agent.hook`, as for the agent's hooks.
 - They come as `atomd.agent.hook`: `mention_search {source, query}`, once
   typing rests (120 ms), answered in 2 s, its items after atomd's own;
   `mention_resolve {source, id}` when the message is sent, answered in 10 s

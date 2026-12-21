@@ -1,10 +1,10 @@
 # Marks in the sidebar
 
-`atomd.ui.decorateFiles` marks files and folders in the sidebar's tree, as
-Obsidian plugins that color or badge files do (API 1.23):
+`atomd.workspace.decorateFiles` marks files and folders in the sidebar's tree, as
+Obsidian plugins that color or badge files do:
 
 ```ts
-host.call("atomd.ui.decorateFiles", { set: "status", files: {
+host.call("atomd.workspace.decorateFiles", { set: "status", files: {
   "Projects/Plan.md": { icon: "check", color: "success", tooltip: "Done" },
   "Inbox": { badge: "12", color: "primary" },
 }});

@@ -17,7 +17,7 @@ export type FakeOptions = {
   locale?: string;
   /** The plugin's settings (`contributes.settings`), as `getSettings()` reads them. */
   settings?: Record<string, unknown>;
-  /** Answers of your own, by host name, over the fake's (`atomd.vault.tasks`…). */
+  /** Answers of your own, by host name, over the fake's (`atomd.vault.queryTasks`…). */
   handlers?: Partial<Calls> & Record<string, (data: never) => unknown>;
 };
 
@@ -28,23 +28,23 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
   const folders = new Set<string>();
   const metadata = new Map<string, Metadata>();
   let open: string | null = null;
-  const renders: PostData<"atomd.ui.render">[] = [];
-  const notices: PostData<"atomd.ui.notify">[] = [];
+  const renders: PostData<"atomd.view.render">[] = [];
+  const notices: PostData<"atomd.toast.show">[] = [];
   const blocks = new Map<string, UiSpec>();
   const margins = new Map<string, HostCalls["atomd.editor.setMargin"]["data"]>();
   const headers = new Map<string, HostCalls["atomd.editor.setHeader"]["data"]["header"]>();
-  let looks: Record<string, HostCalls["atomd.ui.setLook"]["data"]["tokens"]> = {};
+  let looks: Record<string, HostCalls["atomd.app.setLook"]["data"]["tokens"]> = {};
   let blockSeq = 0;
   const settings: Record<string, unknown> = { ...initial };
-  /** Notes the plugin opened (`openNote`), and what it put in place of a selection. */
-  const opened: HostCalls["atomd.workspace.open"]["data"][] = [];
+  /** Files the plugin opened (`openFile`), and what it put in place of a selection. */
+  const opened: HostCalls["atomd.workspace.openFile"]["data"][] = [];
   const replaced: HostCalls["atomd.editor.replaceSelection"]["data"][] = [];
   let selection: { path: string; text: string } | null = null;
   /** What the plugin told its panels (`postToPanels`, `serve`'s answers and news). */
   const panelPosts: HostCalls["atomd.panel.post"]["data"][] = [];
   let askSeq = 0;
   let agentSeq = 0;
-  const agentReplies = new Map<number, (reply: HostCalls["atomd.agent.hookReply"]["data"]) => void>();
+  const agentReplies = new Map<number, (reply: HostCalls["atomd.agent.hook"]["data"]) => void>();
 
   const nameOf = (path: string) => path.split("/").at(-1)!;
   const extOf = (path: string) => { const name = nameOf(path); const dot = name.lastIndexOf("."); return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""; };
@@ -187,9 +187,9 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
     "atomd.vault.stat": ({ path }) => exists(path) ? {
       path, size: bytes(path)?.length ?? 0, isFile: !folders.has(path), isFolder: folders.has(path), mtime: 0, created: 0,
     } : null,
-    "atomd.vault.metadata": ({ path }) => { read(path); return isMarkdown(path) ? metadata.get(path) ?? emptyMetadata() : null; },
+    "atomd.vault.readMetadata": ({ path }) => { read(path); return isMarkdown(path) ? metadata.get(path) ?? emptyMetadata() : null; },
     // Tags: a file's `metadata` ones when the test set them, else its `#tags`.
-    "atomd.vault.tags": (data) => {
+    "atomd.vault.listTags": (data) => {
       const prefix = (data?.prefix ?? "").replace(/^#/, "").toLowerCase();
       const counts = new Map<string, number>();
       for (const path of notes.keys()) {
@@ -200,7 +200,7 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
     // `where` by tag, folder, or a file's own field, `and`/`or`/`not`; `sort`
     // by a file's own fields; `limit` and `cursor`. Front matter, previews
     // and counts: answer them in `handlers`.
-    "atomd.vault.files": (query) => {
+    "atomd.vault.queryFiles": (query) => {
       const keys = (Array.isArray(query.sort) ? query.sort : query.sort === undefined ? [] : [query.sort])
         .map((key) => typeof key === "string" ? { field: key, desc: false } : { field: key.field, desc: key.desc ?? false });
       const all = [...notes.keys(), ...binary.keys()].sort().filter((path) => matches(path, query.where));
@@ -226,7 +226,7 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
     },
     // The note's lines as the editor's text blocks: a heading's text without
     // its marks, positions counted as the editor counts them (roughly).
-    "atomd.editor.textblocks": ({ path }) => {
+    "atomd.editor.readTextBlocks": ({ path }) => {
       let from = 1;
       const blocks = (notes.get(path) ?? "").split("\n").filter((line) => line.trim()).map((line) => {
         const heading = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -236,16 +236,16 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
       });
       return { version: 1, blocks };
     },
-    "atomd.editor.selection": ({ path }) => {
+    "atomd.editor.getSelection": ({ path }) => {
       read(path);
       const text = selection?.path === path ? selection.text : "";
       return {
         path, from: 1, to: 1 + text.length, empty: !text, text, markdown: text, marks: [], block: "paragraph",
         inTable: false, cells: false, size: text.length, version: 1,
-      } as HostCalls["atomd.editor.selection"]["result"];
+      } as HostCalls["atomd.editor.getSelection"]["result"];
     },
     "atomd.editor.replaceSelection": (data) => { read(data.path); replaced.push(data); return null; },
-    "atomd.workspace.open": (data) => { read(data.path); opened.push(data); return null; },
+    "atomd.workspace.openFile": (data) => { read(data.path); opened.push(data); return null; },
     "atomd.settings.get": () => ({ ...settings }),
     "atomd.settings.set": ({ key, value }) => { settings[key] = value; return null; },
   } satisfies Partial<Calls>;
@@ -254,17 +254,17 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
     params: { api: 1, pluginId, vault: "/test-vault", ...(i18n && { i18n }), ...(locale && { locale }) },
     handlers: {
       ...calls,
-      "atomd.ui.render": (data: PostData<"atomd.ui.render">) => { renders.push(data); return null; },
-      "atomd.ui.notify": (data: PostData<"atomd.ui.notify">) => { notices.push(data); return null; },
+      "atomd.view.render": (data: PostData<"atomd.view.render">) => { renders.push(data); return null; },
+      "atomd.toast.show": (data: PostData<"atomd.toast.show">) => { notices.push(data); return null; },
       "atomd.panel.post": (data: HostCalls["atomd.panel.post"]["data"]) => { panelPosts.push(data); return null; },
-      "atomd.agent.hookReply": (data: HostCalls["atomd.agent.hookReply"]["data"]) => { agentReplies.get(data.id)?.(data); return null; },
+      "atomd.agent.hook": (data: HostCalls["atomd.agent.hook"]["data"]) => { agentReplies.get(data.seq)?.(data); return null; },
       "atomd.ui.block": (data: PostData<"atomd.ui.block">) => { blocks.set(data.key, data.spec); return null; },
       "atomd.editor.setMargin": (data: HostCalls["atomd.editor.setMargin"]["data"]) => { margins.set(`${data.margin}:${data.path}`, data); return null; },
       "atomd.editor.setHeader": (data: HostCalls["atomd.editor.setHeader"]["data"]) => {
         if (data.header) headers.set(data.path, data.header); else headers.delete(data.path);
         return null;
       },
-      "atomd.ui.setLook": (data: HostCalls["atomd.ui.setLook"]["data"]) => {
+      "atomd.app.setLook": (data: HostCalls["atomd.app.setLook"]["data"]) => {
         looks = { ...looks, [data.set ?? ""]: data.tokens };
         if (!data.tokens) delete looks[data.set ?? ""];
         return null;
@@ -275,30 +275,31 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
 
   return {
     host, notes, metadata, renders, notices, settings, opened, replaced, panelPosts,
-    sidebar: () => renders.filter((render) => render.view === "sidebar").at(-1)?.content as ViewContent | undefined,
     /** The editor shows file `path` (null: none). */
     editorChanged: async (app: App, path: string | null) => {
       if (path !== null) read(path);
       open = path;
-      await app.host.send("atomd.editor.changed", { path });
+      await app.host.send("atomd.editor.fileChanged", { path });
     },
     command: (app: App, id: string, context: CommandContext = { path: open }) =>
-      app.host.send("atomd.command", { id, context }),
-    viewEvent: (app: App, event: ViewEvent) => app.host.send("atomd.view.event", event),
+      app.host.send("atomd.commands.invoked", { id, context }),
+    viewEvent: (app: App, event: ViewEvent) => app.host.send("atomd.view.action", event),
+    /** The user pressed its status bar item `id` (none: the item set without one). */
+    statusPressed: (app: App, id?: string) => app.host.send("atomd.statusBar.pressed", id === undefined ? {} : { id }),
     /** Opens a tab of view `view` (`leaf` its id): the plugin draws it. */
     openView: (app: App, view: string, leaf = "leaf-1", state: unknown = null) =>
-      app.host.send("atomd.view.open", { leaf, view, state }),
+      app.host.send("atomd.view.opened", { leaf, view, state }),
     /** A note shows a code block: its key, which `screen({ block })` takes. */
     codeBlock: async (app: App, language: string, source: string, path = "Demo.md") => {
       const key = `${path}:${language}:${++blockSeq}`;
-      await app.host.send("atomd.codeblock.render", { key, language, source, path });
+      await app.host.send("atomd.codeBlock.render", { key, language, source, path });
       return key;
     },
-    /** A note shows the plugin's block `block` (`contributes.blocks`, drawn with
-     * `noteBlock`): its key, which `screen({ block })` takes. */
-    noteBlock: async (app: App, block: string, source: string, path = "Demo.md", inputs: Record<string, unknown> = {}) => {
+    /** A Markdown file shows the plugin's block `block` (`contributes.blocks`, drawn with
+     * `markdownBlock`): its key, which `screen({ block })` takes. */
+    markdownBlock: async (app: App, block: string, source: string, path = "Demo.md", inputs: Record<string, unknown> = {}) => {
       const key = `${path}:${block}:${++blockSeq}`;
-      await app.host.send("atomd.block.render", { key, block, surface: "note", path, inputs, state: null, source });
+      await app.host.send("atomd.block.render", { key, block, surface: "markdown", path, inputs, state: null, source });
       return key;
     },
     /** A panel of `view` calls method `method` of the plugin's `serve`: its answer, or what it
@@ -313,15 +314,15 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
       if (typeof answer.error === "string") throw new Error(answer.error);
       return answer.result;
     },
-    /** Selects `text` in note `path` (what `atomd.editor.selection` answers). */
+    /** Selects `text` in note `path` (what `atomd.editor.getSelection` answers). */
     select: (path: string, text: string) => { read(path); selection = { path, text }; },
     /** The cards a margin shows beside note `path` (`margin(id).show`). */
     marginCards: (id: string, path: string) => margins.get(`${id}:${path}`)?.cards ?? [],
-    /** A view shows note `path`: atomd asks for its header (`onNoteHeader`). */
-    noteShown: (app: App, path: string) => { read(path); return app.host.send("atomd.editor.header", { path }); },
-    /** What the plugin last set above note `path`'s title (`setNoteHeader`), or undefined. */
-    noteHeader: (path: string) => headers.get(path),
-    /** The plugin's window look by set (`atomd.ui.setLook`). */
+    /** A view shows file `path`: atomd asks for its header (`onFileHeader`). */
+    fileShown: (app: App, path: string) => { read(path); return app.host.send("atomd.editor.header", { path }); },
+    /** What the plugin last set above file `path`'s title (`setFileHeader`), or undefined. */
+    fileHeader: (path: string) => headers.get(path),
+    /** The plugin's window look by set (`atomd.app.setLook`). */
     look: () => looks,
     /** The open document was edited (`onEditorEdited`; `resource`s that reload on `editor` do). */
     editorEdited: (app: App, path: string) => app.host.send("atomd.editor.edited", { path }),
@@ -334,9 +335,9 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
      * what it threw as an Error. */
     agentTool: async (app: App, name: string, args: unknown = {}) => {
       const id = ++agentSeq;
-      let answer: HostCalls["atomd.agent.hookReply"]["data"] | undefined;
+      let answer: HostCalls["atomd.agent.hook"]["data"] | undefined;
       agentReplies.set(id, (reply) => { answer = reply; });
-      await app.host.send("atomd.agent.hook", { id, chat: "test-chat", hook: "tool", data: { name, args, toolCallId: `call-${id}` } });
+      await app.host.send("atomd.agent.hook", { seq: id, chat: "test-chat", hook: "tool", data: { name, args, toolCallId: `call-${id}` } });
       await app.waitUntil(() => answer !== undefined);
       agentReplies.delete(id);
       if (answer!.error) throw new Error(answer!.error);
@@ -359,7 +360,8 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
   };
 }
 
-/** A surface: a view (`{ view: "sidebar" }`, `{ leaf }`), a code block's
+/** A surface: a view's tab (`{ leaf }`), the settings page
+ * (`{ view: "settings" }`), a code block's
  * key, or a margin's card beside a note. */
 export type Where = { view: string } | { leaf: string } | { block: string } | { margin: string; path: string; card: string };
 
@@ -402,7 +404,7 @@ export function screen(app: App, where: Where, spec: () => UiSpec | undefined) {
       state[field] = value;
       if (!el.on?.change) return;
     }
-    await app.host.send("atomd.view.event", {
+    await app.host.send("atomd.view.action", {
       ...eventOf(where), id, action, value,
       ...(row && { params: { item: row.item, index: row.index } }),
       ...(s.state || Object.keys(state).length ? { state: { ...state } } : {}),

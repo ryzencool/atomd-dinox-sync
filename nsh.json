@@ -3,27 +3,27 @@
   "capabilities": {
     "host": [
       "atomd.data.download",
+      "atomd.dialog.confirm",
       "atomd.editor.read",
       "atomd.settings.get",
+      "atomd.statusBar.set",
       "atomd.storage.batch",
       "atomd.storage.get",
       "atomd.storage.list",
       "atomd.storage.set",
-      "atomd.ui.confirm",
-      "atomd.ui.notify",
-      "atomd.ui.render",
-      "atomd.ui.status",
+      "atomd.toast.show",
       "atomd.vault.attach",
       "atomd.vault.create",
       "atomd.vault.delete",
-      "atomd.vault.files",
-      "atomd.vault.periodic",
+      "atomd.vault.periodicFile",
+      "atomd.vault.queryFiles",
       "atomd.vault.read",
       "atomd.vault.rename",
       "atomd.vault.setFrontmatter",
       "atomd.vault.stat",
       "atomd.vault.write",
-      "atomd.workspace.open"
+      "atomd.view.render",
+      "atomd.workspace.openFile"
     ],
     "network": {
       "hosts": [

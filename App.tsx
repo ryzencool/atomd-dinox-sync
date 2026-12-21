@@ -1,10 +1,9 @@
 // Dinox sync: pulls Dinox notes into the vault (only what changed since
 // the last sync), and sends notes and selections back to Dinox.
-import { host, signal } from "nsh";
+import { signal } from "nsh";
 import {
-  Alert, Button, Checkbox, Column, Heading, Row, Select, Separator, Switch, Text, Textarea,
-  call, confirm, createFile, deleteFile, getSettings, notify, onCommand, onSettingsChanged, openFile,
-  queryFiles, readEditor, readFile, renameFile, setStatus, settings, t, writeFile,
+  Alert, Button, Checkbox, Column, Heading, Row, Select, Separator, Switch, Text, Textarea, call,
+  t, dialog, vault, settings, toast, commands, workspace, editor, statusBar,
 } from "atomd";
 // Ships manifest.json, the icon and the translations in the package.
 import "./atomd/assets";
@@ -26,9 +25,9 @@ type Options = {
 type Scope = { enabled: boolean; ids: string[] };
 type Kept = State & { lastRun: string | null; total: number };
 
-const vault = { scope: "vault" as const };
-const get = <T,>(key: string) => call("atomd.storage.get", { key, ...vault }) as Promise<T | null>;
-const set = (key: string, value: unknown) => call("atomd.storage.set", { key, value, ...vault });
+const vaultScope = { scope: "vault" as const };
+const get = <T,>(key: string) => call("atomd.storage.get", { key, ...vaultScope }) as Promise<T | null>;
+const set = (key: string, value: unknown) => call("atomd.storage.set", { key, value, ...vaultScope });
 
 const readKept = async (): Promise<Kept> => ({ lastSync: null, signature: "", lastRun: null, total: 0, ...(await get<Kept>("state")) });
 const readScope = async (): Promise<Scope> => ({ enabled: false, ids: [], ...(await get<Scope>("scope")) });
@@ -38,7 +37,7 @@ const readTemplate = async () => (await get<string>("template")) || DEFAULT_TEMP
 async function readRecords(): Promise<Map<string, Synced>> {
   const out = new Map<string, Synced>();
   for (let after: string | undefined; ; ) {
-    const { entries, next } = await call("atomd.storage.list", { prefix: "n/", values: true, limit: 1000, ...(after ? { after } : {}), ...vault });
+    const { entries, next } = await call("atomd.storage.list", { prefix: "n/", values: true, limit: 1000, ...(after ? { after } : {}), ...vaultScope });
     for (const e of entries) out.set(e.key.slice(2), e.value as Synced);
     if (!next) return out;
     after = next;
@@ -47,7 +46,7 @@ async function readRecords(): Promise<Map<string, Synced>> {
 
 async function saveRecords(changes: Map<string, Synced | null>) {
   const ops = [...changes].map(([id, rec]) => (rec ? { op: "set" as const, key: `n/${id}`, value: rec } : { op: "delete" as const, key: `n/${id}` }));
-  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vault });
+  for (let i = 0; i < ops.length; i += 500) await call("atomd.storage.batch", { ops: ops.slice(i, i + 500), ...vaultScope });
 }
 
 async function syncSettings(o: Options): Promise<Settings> {
@@ -81,7 +80,7 @@ function vaultIo(token: string, progress: (n: number) => void): Io {
       const found = new Map<string, Found>();
       const fields = ID_KEYS.map((k) => `frontmatter.${k}` as const);
       for (let cursor: string | null = null; ; ) {
-        const page = await queryFiles({
+        const page = await vault.queryFiles({
           where: { or: fields.map((field) => ({ field, op: "exists" as const })) },
           select: ["path", ...fields, `frontmatter.${ignoreKey}`],
           limit: 1000,
@@ -99,17 +98,17 @@ function vaultIo(token: string, progress: (n: number) => void): Io {
     },
     async read(path) {
       try {
-        const file = await readFile(path);
+        const file = await vault.read(path);
         return { text: file.text ?? "", hash: file.hash };
       } catch {
         return null;
       }
     },
     exists: async (path) => (await call("atomd.vault.stat", { path })) != null,
-    create: async (path, text) => (await createFile(path, { text })).hash,
-    write: async (path, text, ifHash) => (await writeFile(path, { text }, ifHash)).hash,
-    rename: async (from, to) => (await renameFile(from, to)).path,
-    trash: (path) => deleteFile(path).then(() => undefined),
+    create: async (path, text) => (await vault.create(path, { text })).hash,
+    write: async (path, text, ifHash) => (await vault.write(path, { text }, ifHash)).hash,
+    rename: async (from, to) => (await vault.rename(from, to)).path,
+    trash: (path) => vault.delete(path).then(() => undefined),
     async attach(path, url, name) {
       try {
         const to = `downloads/${downloads++ % 8}-${name}`;
@@ -121,11 +120,11 @@ function vaultIo(token: string, progress: (n: number) => void): Io {
       }
     },
     async daily(day, create) {
-      const note = await call("atomd.vault.periodic", { period: "day", date: day, create });
+      const note = await call("atomd.vault.periodicFile", { period: "day", date: day, create });
       return note?.exists ? note.path : null;
     },
     confirm: (count, examples) =>
-      confirm(t("confirm.removeTitle", { count }), { message: t("confirm.removeMessage", { examples: examples.join("、") }), confirmLabel: t("confirm.remove"), danger: true }),
+      dialog.confirm(t("confirm.removeTitle", { count }), { message: t("confirm.removeMessage", { examples: examples.join("、") }), confirmLabel: t("confirm.remove"), danger: true }),
     progress,
   };
 }
@@ -135,7 +134,7 @@ function vaultIo(token: string, progress: (n: number) => void): Io {
 let running = false;
 const lastResult = signal<string | null>(null);
 
-const showStatus = (text?: string) => setStatus(text ?? t("status.idle"), { tooltip: t("status.tooltip"), icon: "refresh" });
+const showStatus = (text?: string) => statusBar.set(text ?? t("status.idle"), { tooltip: t("status.tooltip"), icon: "refresh" });
 
 function summary(r: Result): string {
   const c = r.counts;
@@ -151,9 +150,9 @@ function summary(r: Result): string {
 }
 
 async function sync(full: boolean, quiet = false) {
-  if (running) return quiet || notify(t("notice.running"));
-  const o = await getSettings<Options>();
-  if (!o.token?.trim()) return quiet || notify(t("notice.noToken"));
+  if (running) return quiet || toast.show(t("notice.running"));
+  const o = await settings.get<Options>();
+  if (!o.token?.trim()) return quiet || toast.show(t("notice.noToken"));
   running = true;
   showStatus(t("status.syncing", { count: 0 }));
   try {
@@ -165,7 +164,7 @@ async function sync(full: boolean, quiet = false) {
     for (const e of result.errors.slice(0, 20)) console.warn(`dinox-sync: ${e}`);
     const text = summary(result);
     lastResult.set(text);
-    if (!quiet || result.counts.created + result.counts.updated + result.counts.deleted + result.counts.failed > 0) notify(text);
+    if (!quiet || result.counts.created + result.counts.updated + result.counts.deleted + result.counts.failed > 0) toast.show(text);
   } catch (e) {
     const message =
       e instanceof DinoxError && e.auth ? t("notice.badToken")
@@ -174,7 +173,7 @@ async function sync(full: boolean, quiet = false) {
       : e instanceof BadTemplate ? t("notice.badTemplate", { error: e.message })
       : t("notice.failed", { error: e instanceof Error ? e.message : String(e) });
     lastResult.set(message);
-    notify(message);
+    toast.show(message);
   } finally {
     running = false;
     showStatus();
@@ -186,16 +185,16 @@ async function resetTo(days: number | null) {
   const kept = await readKept();
   const lastSync = days == null ? null : new Date(Date.now() - days * 86_400_000).toISOString();
   await set("state", { ...kept, lastSync, signature: days == null ? "" : kept.signature });
-  notify(t("notice.reset"));
+  toast.show(t("notice.reset"));
 }
 
 // ------------------------------------------------------------ pushing
 
 /** The note a command is about: its menu's, else the open one. */
 async function noteOf(path: string | null): Promise<{ path: string; text: string; hash: string } | null> {
-  const p = path ?? (await readEditor())?.path ?? null;
+  const p = path ?? (await editor.read())?.path ?? null;
   if (!p || !/\.md$/i.test(p)) return null;
-  const file = await readFile(p);
+  const file = await vault.read(p);
   return { path: p, text: file.text ?? "", hash: file.hash };
 }
 
@@ -218,12 +217,12 @@ function failText(e: unknown) {
 }
 
 async function pushNote(path: string | null) {
-  const { token } = await getSettings<Options>();
-  if (!token?.trim()) return notify(t("notice.noToken"));
+  const { token } = await settings.get<Options>();
+  if (!token?.trim()) return toast.show(t("notice.noToken"));
   const note = await noteOf(path);
-  if (!note) return notify(t("notice.noNote"));
+  if (!note) return toast.show(t("notice.noNote"));
   const id = idOf(note.text);
-  if (!id) return notify(t("notice.pushNoId"));
+  if (!id) return toast.show(t("notice.pushNoId"));
   const fm = frontmatterEntries(note.text);
   const name = note.path.split("/").pop()!.replace(/\.md$/i, "");
   // A child card has no title of its own in Dinox.
@@ -231,40 +230,40 @@ async function pushNote(path: string | null) {
   try {
     await updateNote(token, { noteId: id, title, contentMd: splitFrontmatter(note.text).body.trim(), tags: tagsOf(note.text) });
     await pushed(id, note.path, note.hash, false);
-    notify(t("notice.pushed", { id: id.slice(0, 8) }));
+    toast.show(t("notice.pushed", { id: id.slice(0, 8) }));
   } catch (e) {
-    notify(t("notice.pushFailed", { error: failText(e) }));
+    toast.show(t("notice.pushFailed", { error: failText(e) }));
   }
 }
 
 async function createInDinox(path: string | null) {
-  const { token } = await getSettings<Options>();
-  if (!token?.trim()) return notify(t("notice.noToken"));
+  const { token } = await settings.get<Options>();
+  if (!token?.trim()) return toast.show(t("notice.noToken"));
   const note = await noteOf(path);
-  if (!note) return notify(t("notice.noNote"));
-  if (idOf(note.text)) return notify(t("notice.createHasId"));
+  if (!note) return toast.show(t("notice.noNote"));
+  if (idOf(note.text)) return toast.show(t("notice.createHasId"));
   const fm = frontmatterEntries(note.text);
   const title = scalar(fm, "title") || note.path.split("/").pop()!.replace(/\.md$/i, "");
   try {
     const id = await createNote(token, { title, content: splitFrontmatter(note.text).body.trim(), tags: tagsOf(note.text) });
     await call("atomd.vault.setFrontmatter", { path: note.path, set: { noteId: id } });
-    await pushed(id, note.path, (await readFile(note.path)).hash, true);
-    notify(t("notice.created", { id: id.slice(0, 8) }));
+    await pushed(id, note.path, (await vault.read(note.path)).hash, true);
+    toast.show(t("notice.created", { id: id.slice(0, 8) }));
   } catch (e) {
-    notify(t("notice.createFailed", { error: failText(e) }));
+    toast.show(t("notice.createFailed", { error: failText(e) }));
   }
 }
 
 async function sendSelection(text: string | undefined) {
-  const { token } = await getSettings<Options>();
-  if (!token?.trim()) return notify(t("notice.noToken"));
+  const { token } = await settings.get<Options>();
+  if (!token?.trim()) return toast.show(t("notice.noToken"));
   const content = (text ?? "").trim();
-  if (!content) return notify(t("notice.noSelection"));
+  if (!content) return toast.show(t("notice.noSelection"));
   try {
     await createNote(token, { title: content.split("\n")[0].slice(0, 50), content, tags: [] });
-    notify(t("notice.selectionSent"));
+    toast.show(t("notice.selectionSent"));
   } catch (e) {
-    notify(t("notice.createFailed", { error: failText(e) }));
+    toast.show(t("notice.createFailed", { error: failText(e) }));
   }
 }
 
@@ -274,8 +273,8 @@ async function takeDinox(path: string | null) {
   const note = await noteOf(path);
   const id = note && idOf(note.text);
   const rec = id ? await get<Synced>(`n/${id}`) : null;
-  if (!note || !id || !rec) return notify(t("notice.notSynced"));
-  if (!(await confirm(t("confirm.takeTitle"), { message: t("confirm.takeMessage"), confirmLabel: t("confirm.take"), danger: true }))) return;
+  if (!note || !id || !rec) return toast.show(t("notice.notSynced"));
+  if (!(await dialog.confirm(t("confirm.takeTitle"), { message: t("confirm.takeMessage"), confirmLabel: t("confirm.take"), danger: true }))) return;
   await set(`n/${id}`, { ...rec, h: note.hash, u: "" });
   // Pull again from just before the version that waits.
   const kept = await readKept();
@@ -287,12 +286,12 @@ async function takeDinox(path: string | null) {
 }
 
 async function openToday() {
-  const today = await call("atomd.vault.periodic", { period: "day", create: true });
-  if (!today) return notify(t("notice.dailyOff"));
-  await openFile(today.path);
+  const today = await call("atomd.vault.periodicFile", { period: "day", create: true });
+  if (!today) return toast.show(t("notice.dailyOff"));
+  await workspace.openFile(today.path);
 }
 
-onCommand((id, context) => {
+commands.onInvoked((id, context) => {
   switch (id) {
     case "dinox-sync.sync": return void sync(false);
     case "dinox-sync.full": return void sync(true);
@@ -306,9 +305,7 @@ onCommand((id, context) => {
 });
 
 // The status bar item: pressing it syncs.
-host.on<{ view: string }>("atomd.view.event", (e) => {
-  if (e.view === "status") void sync(false);
-});
+statusBar.onPressed(() => void sync(false));
 showStatus();
 
 // ------------------------------------------------------------ automatic sync
@@ -317,12 +314,12 @@ const EVERY_MS = 30 * 60 * 1000;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 async function schedule() {
-  const { autoSync } = await getSettings<Options>();
+  const { autoSync } = await settings.get<Options>();
   if (timer !== undefined) clearInterval(timer);
   timer = autoSync ? setInterval(() => void sync(false, true), EVERY_MS) : undefined;
 }
 void schedule();
-onSettingsChanged(() => void schedule());
+settings.onChanged(() => void schedule());
 
 // ------------------------------------------------------------ the settings page
 
@@ -349,7 +346,7 @@ async function loadPage() {
 }
 
 async function loadBoxes() {
-  const { token } = await getSettings<Options>();
+  const { token } = await settings.get<Options>();
   if (!token?.trim()) return page.boxesError.set(t("notice.noToken"));
   try {
     page.boxes.set(await fetchBoxes(token));
@@ -407,7 +404,7 @@ function toggleBox(id: string, on: boolean) {
   void saveScope({ ...scope, ids: on ? [...ids, id] : ids });
 }
 
-settings(() => {
+settings.render(() => {
   return (
     <Column gap={14}>
       <Column gap={6}>
@@ -461,4 +458,4 @@ settings(() => {
   );
 });
 
-host.on("atomd.settings.opened", () => void loadPage());
+settings.onOpened(() => void loadPage());

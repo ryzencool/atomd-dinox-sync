@@ -2,13 +2,18 @@
 
 A plugin answers chats (`docs/chat.md`, 11) with agents: declared under
 `contributes` (at most 4, an `id` of `a-z`, `0-9` and `-`), or registered
-while running (`atomd.agent.register`, e.g. one an entry of its settings).
-Offering agents grants the `atomd.agent.*` calls (API 1.33); a plugin
+while running (`atomd.chat.registerAgent`, e.g. one an entry of its settings).
+Offering agents grants the `atomd.agent.*` calls; a plugin
 that only registers them declares `"host": ["atomd.agent.*"]`.
 
 ```json
-"contributes": { "agents": [{ "id": "claude", "title": "Claude", "icon": "sparkles" }] }
+"contributes": { "agents": [{ "id": "claude", "title": "Claude", "icon": "icons/claude.svg" }] }
 ```
+
+`icon` is the agent's mark in the chat's agent picker: an icon name atomd
+knows (`sparkles`, drawn from the icon pack chosen), or an `.svg` file of
+the package, drawn in the text's color (`fill="currentColor"`). None, a
+sparkle. `atomd.chat.registerAgent` takes the same.
 
 atomd owns the chat: its `.chat` file, its page, the context sent along and
 the writes. The plugin runs the agent's loop. The protocol follows the
@@ -17,8 +22,8 @@ and arrives as upserts keyed by the agent's own ids, so a replay writes no
 message twice.
 
 ```ts
-host.on("atomd.agent.prompt", async ({ chat, messageId, content, state }) => {
-  const up = (...updates) => host.call("atomd.agent.update", { chat, updates });
+host.on("atomd.chat.prompt", async ({ chat, messageId, content, state }) => {
+  const up = (...updates) => host.call("atomd.chat.update", { chat, updates });
   await up({ type: "state", state: "running" });
   for await (const piece of model.stream(content)) {
     await up({ type: "message", id: piece.messageId, append: { text: piece.text } });

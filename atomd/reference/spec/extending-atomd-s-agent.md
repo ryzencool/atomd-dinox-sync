@@ -2,8 +2,8 @@
 
 A plugin adds to atomd's own agent (`docs/agent.md`, Extensions) what a pi
 extension adds to pi: tools the model may call, steps of the agent's work
-it sees or changes, and the chat's `/` commands (API 1.56). Declaring any of
-them grants `atomd.agent.hookReply`, `toolUpdate`, `appendEntry` and
+it sees or changes, and the chat's `/` commands. Declaring any of
+them grants `atomd.agent.hook`, `updateTool`, `appendEntry` and
 `entries`.
 
 ```json
@@ -20,19 +20,19 @@ them grants `atomd.agent.hookReply`, `toolUpdate`, `appendEntry` and
 ```
 
 ```ts
-import { agentTools, onAgentHook, onAgentEvent, onAgentCommand, agentSend } from "./atomd";
+import { agent } from "atomd";
 
-agentTools({
+agent.provideTools({
   weather: async ({ city }, { update }) => {
     update(`Asking for ${city}…`);
     return { content: `Sunny in ${city}` };
   },
 });
-onAgentHook("tool_call", ({ toolName, input }) =>
+agent.onHook("tool_call", ({ toolName, input }) =>
   toolName === "edit" && String(input.path).startsWith("Archive/") ? { block: true, reason: "The archive is read-only." } : undefined);
-onAgentHook("before_agent_start", ({ systemPrompt }) => ({ systemPrompt: systemPrompt + "\n\nAnswer in French." }));
-onAgentEvent("turn_end", ({ turnIndex }, chat) => console.log(chat, turnIndex));
-onAgentCommand("review", async (args, { chat }) => { await agentSend(chat, `Review the open note. ${args}`); });
+agent.onHook("before_agent_start", ({ systemPrompt }) => ({ systemPrompt: systemPrompt + "\n\nAnswer in French." }));
+agent.onProgress("turn_end", ({ turnIndex }, chat) => console.log(chat, turnIndex));
+agent.onCommand("review", async (args, { chat }) => { await agent.send(chat, `Review the open note. ${args}`); });
 ```
 
 - **Tools.** A name is `[a-z][a-z0-9_]*` (64 at most), not one of atomd's
@@ -73,7 +73,7 @@ onAgentCommand("review", async (args, { chat }) => { await agentSend(chat, `Revi
     kept): `{cancel: true}` doesn't summarize now, `{summary}` is the
     summary in place of atomd's. The first plugin that does decides.
 
-  Those told (`atomd.agent.event`, not waited for): `agent_start`,
+  Those told (`atomd.agent.progress`, not waited for): `agent_start`,
   `agent_end {stopReason, error?}`, `turn_start {turnIndex}`,
   `turn_end {turnIndex}`, `message_end {message}`,
   `tool_execution_start {toolCallId, toolName, args}`,
@@ -89,10 +89,10 @@ onAgentCommand("review", async (args, { chat }) => { await agentSend(chat, `Revi
   model picker, `id` `plugin:<plugin>/<provider>/<model>`. A reply is the
   plugin's (`hook: "provider"`, `{provider, model, messages, tools,
   reasoning, maxTokens}`): it reaches whatever service it may, streams
-  the pieces with `atomd.agent.toolUpdate` (`{text}`, `{thinking}`,
+  the pieces with `atomd.agent.updateTool` (`{text}`, `{thinking}`,
   `{toolCall: {id, name}}`, `{toolArgs: {id, json}}`), and answers
   `{content, usage?, stop?}`, or nothing: the reply is then what it
-  streamed. `onAgentProvider` in `atomd.ts` does this.
+  streamed. `agent.onProvider` from `"atomd"` does this.
 - **Commands.** `/name args` typed as a message to atomd's agent goes to the
   plugin (`hook: "command"`, `{name, args}`), not the model; the chat
   shows it working until the plugin answers. 16 a plugin. Typing `/` lists

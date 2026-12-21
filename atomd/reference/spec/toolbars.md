@@ -16,8 +16,8 @@ atomd's items: `turnInto` (the block kind dropdown), `bold`, `strike`,
 `search`, `searchWeb`, `heading` (body → H1 → H2 → H3), `block.<kind>`
 (`text`, `h1`…`h5`, `ordered`, `bullet`, `todo`, `code`, `quote`: turns
 the block into it), `indent`, `outdent`, `undo`, `redo`, `insert` (the
-slash menu), `wikilink` (`[[`), `align`, `addRow`, `addColumn`,
-`deleteRow`, `deleteColumn`, `deleteTable`, `nextCell` (on into a new
+slash menu), `wikilink` (`[[`), `align`, `vault.addRow`, `addColumn`,
+`vault.deleteRow`, `deleteColumn`, `deleteTable`, `nextCell` (on into a new
 row from the last cell), `alignColumn` (none → left → center → right),
 `hideKeyboard`; and for the phone's keyboard and keypad only: the
 `block.<kind>` that are inserted rather than turned into (`image`,
@@ -42,7 +42,7 @@ when?, active?, items?, surfaces?, width?}]`. Its id in layouts is
   on), `menu` (a dropdown of `items`), `popover` (a view of its own under
   the button).
 - `button`/`toggle` do one of:
-  - `command`: one of its commands. Pressing sends `atomd.command` with
+  - `command`: one of its commands. Pressing sends `atomd.commands.invoked` with
     `context: {source: "toolbar", item, surface, path, from, to,
     selection?}` (`selection`: the selected text).
   - `run`: `{command, args?}`, an editor command atomd runs itself
@@ -60,15 +60,15 @@ when?, active?, items?, surfaces?, width?}]`. Its id in layouts is
   buttons show (atomd's dropdowns, menus and popovers are skipped).
 - `surfaces`: where it goes by itself (default `["selection"]`).
 - `popover`: pressing opens a card under the button (`width` 160 to 480,
-  default 300) and sends `atomd.toolbar.open {item, context}`. The plugin
-  renders it with `atomd.ui.render {view: "popover:<id>", content: {spec}}`
-  (a spec as Views'); its controls send `atomd.view.event` with that
+  default 300) and sends `atomd.toolbar.opened {item, context}`. The plugin
+  renders it with `atomd.view.render {view: "popover:<id>", content: {spec}}`
+  (a spec as Views'); its controls send `atomd.view.action` with that
   `view`. The selection bar stays while it is open, even with the focus in
   its input. It closes on a press outside, when the selection goes, when
-  the plugin posts `atomd.ui.toolbar {item, open: false}`, or when the
-  plugin stops; then `atomd.toolbar.close {item}`.
+  the plugin posts `atomd.toolbar.set {item, open: false}`, or when the
+  plugin stops; then `atomd.toolbar.closed {item}`.
 
-`atomd.ui.toolbar {item, …}` changes an item while the plugin runs: `icon`,
+`atomd.toolbar.set {item, …}` changes an item while the plugin runs: `icon`,
 `title`, `active` (over the `active` condition), `disabled`, `hidden`;
 `null` takes a field back. It is forgotten when the plugin stops.
 
@@ -80,13 +80,13 @@ layouts (and themes) alone runs no code: no bundle, nothing to allow.
 
 The editor API for what a button does:
 
-- `atomd.editor.selection {path}`: `from`, `to` (positions in the
+- `atomd.editor.getSelection {path}`: `from`, `to` (positions in the
   document), `empty`, `text`, `markdown` (the selection as Markdown, in
   the note's style), `marks` (the marks on at the selection: `bold`,
   `italic`, `strike`, `code`, `link`, `highlight`…), `block` (the kind of
   block: `text`, `h1`, `bullet`…), `inTable`, `cells` (table cells are
   selected), `size` (the document's).
-- `atomd.editor.exec {path, command, args?}`: any editor command.
+- `atomd.editor.runCommand {path, command, args?}`: any editor command.
 - `atomd.editor.replaceRange {path, from, to, text}`: a range rewritten.
 
 ```json

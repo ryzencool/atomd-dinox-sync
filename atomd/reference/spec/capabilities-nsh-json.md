@@ -2,7 +2,7 @@
 
 ```json
 "capabilities": {
-  "host": ["atomd.editor.read", "atomd.vault.edit", "atomd.ui.render"],
+  "host": ["atomd.editor.read", "atomd.vault.edit", "atomd.view.render"],
   "process": { "execute": ["codex"] }
 }
 ```
@@ -29,7 +29,7 @@ writes `nsh.json` itself unless such an entry is there.
 
 - `host`: the atomd API the plugin calls, by name or prefix
   (`atomd.vault.*`), or `true` for all prefix-grantable calls. Declare
-  `atomd.vault.delete`, `atomd.workspace.apply`, `atomd.editor.paste`,
+  `atomd.vault.delete`, `atomd.workspace.apply`, `atomd.editor.willPaste`,
   `atomd.vault.setTask` and `atomd.commands.run` by name.
   Use exact entries for [inter-plugin call and listen permissions](#plugins-calling-plugins).
 - `process`, `fs`, `network`: NSH's standard capabilities.
@@ -45,8 +45,8 @@ update, a rebuild) isn't started: Settings shows what is new and an
 **Allow** button, which approves the new declaration and starts it.
 Two things a plugin may do only once the user said yes while it runs,
 asked the first time it tries: record other apps' sound
-(`atomd.voice.record.start` with `system` or `both`) and keep a tab above
-other apps' windows (`atomd.workspace.popOut {onTop}`). The answers are
+(`atomd.recording.start` with `system` or `both`) and keep a tab above
+other apps' windows (`atomd.view.popOut {onTop}`). The answers are
 kept in `plugins.json` (`grants`, `{"meet": ["recordOthers", "onTop"]}`).
 Turning the plugin off revokes the grant, forgets the approval and these
 answers. Child processes get `HOME`,

@@ -1,6 +1,6 @@
 # Links into atomd
 
-atomd claims the `atomd://` scheme (API 1.25), as Obsidian `obsidian://`:
+atomd claims the `atomd://` scheme, as Obsidian `obsidian://`:
 
 | Link | |
 |---|---|
@@ -24,8 +24,8 @@ A plugin takes links with `contributes.uri`:
 `actions`: at most 64, each 1 to 64 of `a-z`, `0-9`, `-`. They are part of
 what the user approves when turning the plugin on. A link
 `atomd://plugin/<id>/<action>?…` of a declared action sends the plugin
-`atomd.uri.opened {action, query, url}` (`query` the decoded keys and
-values), starting it first if it waits to be used (activation `onUri`).
+`atomd.app.uriOpened {action, query, url}` (`query` the decoded keys and
+values), starting it first if it waits to be used (activation `app.onUriOpened`).
 A link of an action it didn't declare, or to a plugin that is off or not
 approved, reaches no one and shows a notice.
 
@@ -44,6 +44,6 @@ menu ("Save to atomd").
 
 **OAuth.** Register `atomd://plugin/<id>/callback` as the redirect URI,
 open the provider's sign-in page with `atomd.app.openUrl`, and take the
-code (with the `state` you sent, checked) from `atomd.uri.opened`. Use
+code (with the `state` you sent, checked) from `atomd.app.uriOpened`. Use
 PKCE: any app can open an `atomd://` link, so the code alone proves
-nothing. The sample's `atomd.ts` has `onUri(action, fn)`.
+nothing. `"atomd"` has `app.onUriOpened(action, fn)`.

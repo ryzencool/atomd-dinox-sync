@@ -1,6 +1,6 @@
 # Keys
 
-`contributes.keybindings` (API 1.46) gives its commands default keys. One
+`contributes.keybindings` gives its commands default keys. One
 keymap holds atomd's keys, the running plugins' and the user's
 (`docs/keymap.md`); the user changes any of them in Settings → Hotkeys.
 
@@ -33,21 +33,21 @@ keymap holds atomd's keys, the running plugins' and the user's
 - An `app` key runs the command as quick open does. An `editor` key is the
   plugin's while the command's `when` holds where the cursor is (above,
   Command conditions: `inList`, `listDepth`, `atLineStart`…): the editor
-  does nothing with it and the plugin hears `atomd.command` with
+  does nothing with it and the plugin hears `atomd.commands.invoked` with
   `context.key` and `context.editor {from, to, version}`; else the editor
   does what it always does. atomd decides from data alone, as the key is
   pressed: the plugin's code runs only when the key is its.
 - The suggestion lists (`[[`, `#`, `/`, a plugin's) take their keys first
   while they show; an input method composing takes every key.
-- What the plugin does then, it does with `atomd.editor.transaction`
+- What the plugin does then, it does with `atomd.editor.edit`
   (one undo step). Give it `context.editor.version`: what was typed
   meanwhile moves its positions, and a range whose text is gone rejects
   (`ERR_STALE`) instead of changing the wrong text.
 
 ```ts
-host.on("atomd.command", async ({ id, context }) => {
+host.on("atomd.commands.invoked", async ({ id, context }) => {
   if (id !== "indent" || !context.editor) return;
   const { from, version } = context.editor;
-  await transaction(context.path!, [{ from: lineStart(from), text: "  " }], { version });
+  await editor.edit(context.path!, [{ from: lineStart(from), text: "  " }], { version });
 });
 ```

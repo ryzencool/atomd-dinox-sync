@@ -1,12 +1,12 @@
-// Typed helpers for atomd's plugin API 1 (https://app.dinoai.fun/docs/atomd/dev/reference/host-api/).
+// Typed helpers for atomd's plugin API 2 (https://app.dinoai.fun/docs/atomd/dev/reference/host-api/).
 // atomd generates the atomd/ folder; `atomd plugin sync` rewrites it.
 import { platform } from "nsh";
 import { host } from "./host";
-import { locale, type Reload } from "./ui";
+import { locale, view as drawView, settings as drawSettings, modal as showModal, type Reload } from "./ui";
 export * from "./ui";
 export * from "./elements";
-import type { Edit, FileBody, FilesQuery, FileRow, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TasksQuery, RowsQuery, MarginCard, ViewHeader, NoteHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
-export type { CommandInfo, Edit, NoteHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, OpenDocument, FileContent, FileBody, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, TableRow, TableField, TableRows, RowsQuery, VaultChange, PickItem, SetTask, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+import type { Edit, FileBody, FilesQuery, FileRow, FileBlock, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, ScheduleDue, TasksQuery, RowsQuery, MarginCard, ViewHeader, FileHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+export type { CommandInfo, Edit, FileHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, FileBlocks, FileBlock, OpenDocument, FileContent, FileBody, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, TableRow, TableField, TableRows, RowsQuery, VaultChange, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, Schedule, ScheduleDue, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
 
 /** Calls an API and reads its result. */
 export function call<K extends keyof HostCalls>(
@@ -32,8 +32,8 @@ export type SettingSpec = {
 };
 
 /** Where a command ran: the open note (quick open, a hotkey) or the menu's note, and the selected text from the editor's menu.
- * From a key in the note editor (API 1.24): the `key` pressed and where the cursor was, `editor`.
- * From a "new" menu (API 1.61): the `folder` to make it in. From a block's menu (API 1.61): the `block`. */
+ * From a key in the note editor: the `key` pressed and where the cursor was, `editor`.
+ * From a "new" menu: the `folder` to make it in. From a block's menu: the `block`. */
 export type CommandContext = {
   path: string | null;
   selection?: string;
@@ -97,7 +97,7 @@ type AppState = { locale: string; theme: { mode: "light" | "dark"; id: string } 
 
 
 /** The app's language or theme changed. */
-export const onAppChanged = (listener: (app: AppState) => void) =>
+const onAppChanged = (listener: (app: AppState) => void) =>
   host.on<AppState>("atomd.app.changed", listener);
 
 
@@ -123,32 +123,32 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 }
 
 /** The document open in the editor (unsaved typing included), or null. Needs `atomd.editor.read`. */
-export const readEditor = () => call("atomd.editor.read", undefined);
+const readEditor = () => call("atomd.editor.read", undefined);
 
-/** Shows a toast. Needs `atomd.ui.notify`. */
-export const notify = (message: string) => post("atomd.ui.notify", { message });
+/** Shows a toast. Needs `atomd.toast.show`. */
+const notify = (message: string) => post("atomd.toast.show", { message });
 
 /** Any file by its vault-relative path, as text (`base64`: as `data`); an
  * open document as the user sees it. Needs `atomd.vault.read`. */
-export const readFile = (path: string, encoding?: "utf8" | "base64") =>
+const readFile = (path: string, encoding?: "utf8" | "base64") =>
   call("atomd.vault.read", encoding ? { path, encoding } : { path });
 
 /** Makes a file (and its folders); rejects if it exists. Needs `atomd.vault.create`. */
-export const createFile = (path: string, body: FileBody) =>
+const createFile = (path: string, body: FileBody) =>
   call("atomd.vault.create", { path, ...body } as HostCalls["atomd.vault.create"]["data"]);
 
 /** Replaces a file's content; `ifHash` rejects with ERR_CONFLICT when it
  * changed since it was read. Needs `atomd.vault.write`. */
-export const writeFile = (path: string, body: FileBody, ifHash?: string) =>
+const writeFile = (path: string, body: FileBody, ifHash?: string) =>
   call("atomd.vault.write", { path, ...body, ...(ifHash ? { ifHash } : {}) } as HostCalls["atomd.vault.write"]["data"]);
 
 /** Replaces each `find` (which must occur once) with `replace` in a text
  * file, as one undo step when it's open. Needs `atomd.vault.edit`. */
-export const editFile = (path: string, edits: Edit[], ifHash?: string) =>
+const editFile = (path: string, edits: Edit[], ifHash?: string) =>
   call("atomd.vault.edit", ifHash ? { path, edits, ifHash } : { path, edits });
 
 /** Rewrites a text file with `fn`, retrying a concurrent change up to three times. */
-export async function process(path: string, fn: (text: string) => string): Promise<{ hash: string }> {
+async function process(path: string, fn: (text: string) => string): Promise<{ hash: string }> {
   for (let retries = 0; ; retries++) {
     const file = await readFile(path);
     try {
@@ -160,24 +160,43 @@ export async function process(path: string, fn: (text: string) => string): Promi
 }
 
 /** Moves a file and the links to it (`updated`: the files changed); rejects if `to` exists. Needs `atomd.vault.rename`. */
-export const renameFile = (from: string, to: string) =>
+const renameFile = (from: string, to: string) =>
   call("atomd.vault.rename", { from, to });
 
-/** A Markdown file's front matter, headings, links, tags and tasks; null for other files. Needs `atomd.vault.metadata`. */
-export const getMetadata = (path: string) => call("atomd.vault.metadata", { path });
+/** A Markdown file's front matter, headings, links, tags and tasks; null for other files. Needs `atomd.vault.readMetadata`. */
+const getMetadata = (path: string) => call("atomd.vault.readMetadata", { path });
+
+/** A Markdown file's blocks as atomd's block tree has them (headings, paragraphs,
+ * list items, code…), each with its place in the tree, the headings it is
+ * under, its text and where it is, a hash of its text and its id; an open
+ * file as the user sees it. A page at a time: pass `next` as `cursor`.
+ * Needs `atomd.vault.read` or `atomd.vault.readBlocks`. */
+const getBlocks = (path: string, page: { limit?: number; cursor?: string | null } = {}) =>
+  call("atomd.vault.readBlocks", { path, ...(page.limit ? { limit: page.limit } : {}), ...(page.cursor ? { cursor: page.cursor } : {}) });
+
+/** Every block of a Markdown file, page after page; rejects with
+ * ERR_CONFLICT when the file changes between pages. Needs as `getBlocks`. */
+async function* eachBlock(path: string): AsyncGenerator<FileBlock> {
+  let cursor: string | null = null;
+  do {
+    const page: Awaited<ReturnType<typeof getBlocks>> = await getBlocks(path, { cursor });
+    yield* page.blocks;
+    cursor = page.next;
+  } while (cursor !== null);
+}
 
 /** The vault's files from atomd's index: their fields, tags, front
- * matter, `preview` and counts, a page at a time. Needs `atomd.vault.files`. */
-export const queryFiles = (query: FilesQuery = {}) => call("atomd.vault.files", query);
+ * matter, `preview` and counts, a page at a time. Needs `atomd.vault.queryFiles`. */
+const queryFiles = (query: FilesQuery = {}) => call("atomd.vault.queryFiles", query);
 
-/** `queryFiles` of the Markdown files only. Needs `atomd.vault.files`. */
-export const queryMarkdown = (query: FilesQuery = {}) => {
+/** `queryFiles` of the Markdown files only. Needs `atomd.vault.queryFiles`. */
+const queryMarkdown = (query: FilesQuery = {}) => {
   const markdown = { field: "markdown" as const, value: true };
   return queryFiles({ ...query, where: query.where ? { and: [markdown, query.where] } : markdown });
 };
 
-/** The tasks in the vault's Markdown files, a page at a time. Needs `atomd.vault.tasks`. */
-export const queryTasks = (query: TasksQuery = {}) => call("atomd.vault.tasks", query);
+/** The tasks in the vault's Markdown files, a page at a time. Needs `atomd.vault.queryTasks`. */
+const queryTasks = (query: TasksQuery = {}) => call("atomd.vault.queryTasks", query);
 
 async function* pages<Row>(load: (cursor: string | null) => Promise<Page<Row>>): AsyncGenerator<Row> {
   let cursor: string | null = null;
@@ -188,90 +207,90 @@ async function* pages<Row>(load: (cursor: string | null) => Promise<Page<Row>>):
   } while (cursor !== null);
 }
 
-/** Every file that matches, page after page. Needs `atomd.vault.files`. */
-export const eachFile = (query: Omit<FilesQuery, "cursor"> = {}): AsyncGenerator<FileRow> =>
+/** Every file that matches, page after page. Needs `atomd.vault.queryFiles`. */
+const eachFile = (query: Omit<FilesQuery, "cursor"> = {}): AsyncGenerator<FileRow> =>
   pages((cursor) => queryFiles({ ...query, cursor }));
 
-/** Every task that matches, page after page. Needs `atomd.vault.tasks`. */
-export const eachTask = (query: Omit<TasksQuery, "cursor"> = {}): AsyncGenerator<TaskRow> =>
+/** Every task that matches, page after page. Needs `atomd.vault.queryTasks`. */
+const eachTask = (query: Omit<TasksQuery, "cursor"> = {}): AsyncGenerator<TaskRow> =>
   pages((cursor) => queryTasks({ ...query, cursor }));
 
 /** Updates a task in one edit. Needs `atomd.vault.setTask`. */
-export const setTask = (task: SetTask) => call("atomd.vault.setTask", task);
+const setTask = (task: SetTask) => call("atomd.vault.setTask", task);
 
 /** A data table as a block's `table` input gives it: its file and table. */
 export type TableRef = { path: string; table?: string };
 /** A page of a table's rows, cells by field id (`row.cells[inputs.status]`):
  * a view's (`view`), those holding `where`'s values, in `sort`'s order. A
- * table bound to one of its blocks, or any when it may read files (API 1.64). */
-export const rowsOf = (table: TableRef, query: Omit<RowsQuery, "path" | "table"> = {}) =>
-  call("atomd.vault.rows", { ...query, path: table.path, table: table.table });
+ * table bound to one of its blocks, or any when it may read files. */
+const rowsOf = (table: TableRef, query: Omit<RowsQuery, "path" | "table"> = {}) =>
+  call("atomd.vault.queryRows", { ...query, path: table.path, table: table.table });
 /** Adds a row (`values` by field id) above `before` (none: last); its id,
- * and in a note table the note made for it (`note`, named by its title, in
- * the table's folder for new notes). A table bound with `access: "write"`
- * (API 1.64). */
-export const addRow = (table: TableRef, values: Record<string, unknown> = {}, before?: string | null) =>
+ * and in a note table the Markdown file made for it (`file`, named by its
+ * title, in the table's folder for new notes). A table bound with `access: "write"`
+ *. */
+const addRow = (table: TableRef, values: Record<string, unknown> = {}, before?: string | null) =>
   call("atomd.vault.addRow", { path: table.path, table: table.table, values, before });
-/** Sets cells of row `row` (`values` by field id), as one undo step (API 1.64). */
-export const updateRow = (table: TableRef, row: string, values: Record<string, unknown>) =>
+/** Sets cells of row `row` (`values` by field id), as one undo step. */
+const updateRow = (table: TableRef, row: string, values: Record<string, unknown>) =>
   call("atomd.vault.updateRow", { path: table.path, table: table.table, row, values });
-/** Deletes row `row` (not a note table's: its notes are its rows) (API 1.64). */
-export const deleteRow = (table: TableRef, row: string) =>
+/** Deletes row `row` (not a note table's: its notes are its rows). */
+const deleteRow = (table: TableRef, row: string) =>
   call("atomd.vault.deleteRow", { path: table.path, table: table.table, row });
-/** Moves row `row` above `before` (none: last) (API 1.64). */
-export const moveRow = (table: TableRef, row: string, before?: string | null) =>
+/** Moves row `row` above `before` (none: last). */
+const moveRow = (table: TableRef, row: string, before?: string | null) =>
   call("atomd.vault.moveRow", { path: table.path, table: table.table, row, before });
 
 /** Writes `text` under heading `heading` (no `#`) of note `path`: what
  * was there up to the next heading as high goes. The heading (`level`, 2:
  * `##`) and the note are made when missing, unless `create` is false.
- * Needs `atomd.vault.setSection` (API 1.64). */
-export const setSection = (path: string, heading: string, text: string, opts: { level?: number; create?: boolean } = {}) =>
+ * Needs `atomd.vault.setSection`. */
+const setSection = (path: string, heading: string, text: string, opts: { level?: number; create?: boolean } = {}) =>
   call("atomd.vault.setSection", { path, heading, text, ...opts });
 
-/** atomd's commands and the on plugins'. Needs atomd.commands.list (API 1.29). */
-export const listCommands = () => call("atomd.commands.list", undefined);
+/** atomd's commands and the on plugins'. Needs atomd.commands.list. */
+const listCommands = () => call("atomd.commands.list", undefined);
 
 /** Runs a command (`atomd:new-note`, `<plugin>:<command>`); false when its
- * `when` doesn't hold. Declare atomd.commands.run by name (API 1.29). */
-export const runCommand = (id: string) => call("atomd.commands.run", { id });
+ * `when` doesn't hold. Declare atomd.commands.run by name. */
+const runCommand = (id: string) => call("atomd.commands.run", { id });
 
-/** The links from a file (`from`) or to it (`to`), a page at a time. Needs `atomd.vault.links`. */
-export const getLinks = (query: HostCalls["atomd.vault.links"]["data"]) => call("atomd.vault.links", query);
+/** The links from a file (`from`) or to it (`to`), a page at a time. Needs `atomd.vault.queryLinks`. */
+const getLinks = (query: HostCalls["atomd.vault.queryLinks"]["data"]) => call("atomd.vault.queryLinks", query);
 
 /** Inserts at the open note's cursor (lines as Markdown blocks), one undo step. Needs `atomd.editor.insert`. */
-export const insertAtCursor = (path: string, text: string) =>
+const insertAtCursor = (path: string, text: string) =>
   call("atomd.editor.insert", { path, text });
 
 /** The open document's text changed in the editor, 500 ms after edits stop (needs `atomd.editor.read`). */
-export const onEditorEdited = (fn: (path: string) => void) =>
+const onEditorEdited = (fn: (path: string) => void) =>
   host.on<{ path: string }>("atomd.editor.edited", (d) => fn(d.path));
 
 /** At start and whenever the editor shows another document (needs `atomd.editor.read`). */
-export const onEditorChanged = (fn: (path: string | null) => void) =>
-  host.on<{ path: string | null }>("atomd.editor.changed", (d) => fn(d.path));
+const onEditorChanged = (fn: (path: string | null) => void) =>
+  host.on<{ path: string | null }>("atomd.editor.fileChanged", (d) => fn(d.path));
 
-/** Sets what atomd draws above note `path`'s title (null: nothing);
- * kept while a view shows the note. Needs `atomd.editor.setHeader` (API 1.62). */
-export const setNoteHeader = (path: string, header: NoteHeader | null) =>
+/** Sets what atomd draws above file `path`'s title (null: nothing);
+ * kept while a view shows the file. Needs `atomd.editor.setHeader`. */
+const setFileHeader = (path: string, header: FileHeader | null) =>
   call("atomd.editor.setHeader", { path, header });
 
-/** atomd asks for a note's header when a view shows it, and for every note
+/** atomd asks for a file's header when a view shows it, and for every file
  * in view when the plugin starts: return it (null: none). Call
- * `setNoteHeader` when it changes while shown. Needs `atomd.editor.setHeader` (API 1.62). */
-export const onNoteHeader = (fn: (path: string) => NoteHeader | null | Promise<NoteHeader | null>) =>
+ * `setFileHeader` when it changes while shown. Needs `atomd.editor.setHeader`. */
+const onFileHeader = (fn: (path: string) => FileHeader | null | Promise<FileHeader | null>) =>
   host.on<{ path: string }>("atomd.editor.header", async (d) => {
-    try { await setNoteHeader(d.path, await fn(d.path)); } catch (e) { console.error(e); }
+    try { await setFileHeader(d.path, await fn(d.path)); } catch (e) { console.error(e); }
   });
 
 /** The cover, the icon (`id` "cover", "icon") or one of your buttons above
- * note `path`'s title was pressed. */
-export const onNoteHeaderPress = (fn: (id: string, path: string) => void) =>
-  host.on<{ view: string; id: string; action: string; path?: string }>("atomd.view.event", (e) => {
+ * file `path`'s title was pressed. */
+const onFileHeaderPress = (fn: (id: string, path: string) => void) =>
+  host.on<{ view: string; id: string; action: string; path?: string }>("atomd.view.action", (e) => {
     if (e.view === "header" && e.action === "press" && e.path) fn(e.id, e.path);
   });
 
-/** A press on one of your `editorMarks` that has `press` (API 1.69). */
+/** A press on one of your `editorMarks` that has `press`. */
 export interface MarkPress {
   /** The mark's id in your manifest. */
   id: string;
@@ -287,70 +306,70 @@ export interface MarkPress {
   groups: Record<string, string>;
 }
 
-/** Mark `id` of your `editorMarks` (with `press: true`) was pressed (API 1.69). */
-export const onMarkPress = (id: string, fn: (press: MarkPress) => void) =>
-  host.on<MarkPress>("atomd.editor.markPress", (d) => {
+/** Mark `id` of your `editorMarks` (with `press: true`) was pressed. */
+const onMarkPress = (id: string, fn: (press: MarkPress) => void) =>
+  host.on<MarkPress>("atomd.editor.markPressed", (d) => {
     if (d.id === id) fn(d);
   });
 
 /** Puts `text` in place of the pressed mark, as one undo step, moved
- * through what the user typed since. Needs `atomd.editor.transaction`. */
-export const replaceMark = (press: MarkPress, text: string) =>
-  call("atomd.editor.transaction", {
+ * through what the user typed since. Needs `atomd.editor.edit`. */
+const replaceMark = (press: MarkPress, text: string) =>
+  call("atomd.editor.edit", {
     path: press.path,
     version: press.version,
     changes: [{ from: press.from, to: press.to, text }],
   });
 
 /** The user ran one of the commands in your manifest (quick open, a hotkey or a menu). */
-export const onCommand = (fn: (id: string, context: CommandContext) => void) =>
-  host.on<{ id: string; context: CommandContext }>("atomd.command", (d) =>
+const onCommand = (fn: (id: string, context: CommandContext) => void) =>
+  host.on<{ id: string; context: CommandContext }>("atomd.commands.invoked", (d) =>
     fn(d.id, d.context ?? { path: null }),
   );
 
-export const onUri = (action: string, fn: (query: Record<string, string>, url: string) => void) =>
-  host.on<{ action: string; query: Record<string, string>; url: string }>("atomd.uri.opened", (d) => {
+const onUri = (action: string, fn: (query: Record<string, string>, url: string) => void) =>
+  host.on<{ action: string; query: Record<string, string>; url: string }>("atomd.app.uriOpened", (d) => {
     if (d.action === action) fn(d.query ?? {}, d.url);
   });
 
 /** Your settings, defaults filled in. Needs `contributes.settings` (no declaration). */
-export const getSettings = <T extends Record<string, unknown> = Record<string, unknown>>() =>
+const getSettings = <T extends Record<string, unknown> = Record<string, unknown>>() =>
   call("atomd.settings.get", undefined) as Promise<T>;
 
 /** Sets one of your settings; rejects an unknown key or a wrong type. Needs `contributes.settings` (no declaration). */
-export const setSetting = (key: string, value: unknown) =>
+const setSetting = (key: string, value: unknown) =>
   call("atomd.settings.set", { key, value });
 
 /** The user changed one of your settings in Settings. Needs `contributes.settings` (no declaration). */
-export const onSettingsChanged = (fn: (key: string, value: unknown) => void) =>
+const onSettingsChanged = (fn: (key: string, value: unknown) => void) =>
   host.on<{ key: string; value: unknown }>("atomd.settings.changed", (d) => fn(d.key, d.value));
 
-/** The user opened your spec settings page. Needs `contributes.settingsView`. API 1.27. */
-export const onSettingsOpened = (fn: () => void | Promise<void>) =>
+/** The user opened your spec settings page. Needs `contributes.settingsView`. */
+const onSettingsOpened = (fn: () => void | Promise<void>) =>
   host.on("atomd.settings.opened", () => fn());
 
-/** Asks for text; null when cancelled. Waits for the user (no timeout). Needs `atomd.ui.prompt`. */
-export const prompt = (
+/** Asks for text; null when cancelled. Waits for the user (no timeout). Needs `atomd.dialog.prompt`. */
+const prompt = (
   title: string,
   opts: { placeholder?: string; value?: string; multiline?: boolean; confirmLabel?: string } = {},
-) => call("atomd.ui.prompt", { title, ...opts }, { timeout: 0 });
+) => call("atomd.dialog.prompt", { title, ...opts }, { timeout: 0 });
 
-/** Asks to confirm; false when cancelled. Waits for the user (no timeout). Needs `atomd.ui.confirm`. */
-export const confirm = (
+/** Asks to confirm; false when cancelled. Waits for the user (no timeout). Needs `atomd.dialog.confirm`. */
+const confirm = (
   title: string,
   opts: { message?: string; confirmLabel?: string; danger?: boolean } = {},
-) => call("atomd.ui.confirm", { title, ...opts }, { timeout: 0 });
+) => call("atomd.dialog.confirm", { title, ...opts }, { timeout: 0 });
 
-/** Lets the user pick one of up to 5000 items (fuzzy filter); its id, null when cancelled. Needs `atomd.ui.pick`. */
-export const pick = (items: PickItem[], opts: { title?: string; placeholder?: string } = {}) =>
-  call("atomd.ui.pick", { items, ...opts }, { timeout: 0 });
+/** Lets the user pick one of up to 5000 items (fuzzy filter); its id, null when cancelled. Needs `atomd.dialog.pick`. */
+const pick = (items: PickItem[], opts: { title?: string; placeholder?: string } = {}) =>
+  call("atomd.dialog.pick", { items, ...opts }, { timeout: 0 });
 
 /** A menu of your own, as Obsidian's `Menu`: items added with `addItem`,
  * shown at a press with `showAtMouseEvent` (a panel's `e.pagePosition`) or
  * at a point with `showAtPosition`; drawn by atomd (a sheet on a phone).
  * Items of a `setSection` stay together, separated from the others. Add
  * items to atomd's own menus in manifest.json (`contributes.menus`), not
- * here. Needs `atomd.ui.menu`. API 1.38. */
+ * here. Needs `atomd.menu.show`. */
 export class Menu {
   private items: (MenuItem | null)[] = [];
   private hidden: (() => void)[] = [];
@@ -395,7 +414,7 @@ export class Menu {
     const shown = ++this.shown;
     const rows = this.rows();
     const items = rows.map((r, i) => (r ? { id: String(i), ...r.item() } : { separator: true as const }));
-    const chosen = await call("atomd.ui.menu", { items, at }, { timeout: 0 }).catch(() => null);
+    const chosen = await call("atomd.menu.show", { items, at }, { timeout: 0 }).catch(() => null);
     for (const fn of this.hidden) fn();
     const item = chosen === null || shown !== this.shown ? null : rows[Number(chosen)];
     item?.run();
@@ -484,24 +503,28 @@ export class MenuItem {
   }
 }
 
-/** Sets your status bar item, or removes it with null; pressing it sends a "status" view event. Needs `atomd.ui.status`. */
-export const setStatus = (text: string | null, opts: { tooltip?: string; icon?: IconName } = {}) =>
-  post("atomd.ui.status", text === null ? { text: null } : { text, ...opts });
+/** Sets one of your status bar items (up to 4, by `id`; without one, your first), or removes it with null. Needs `atomd.statusBar.set`. */
+const setStatus = (text: string | null, opts: { id?: string; tooltip?: string; icon?: IconName } = {}) =>
+  post("atomd.statusBar.set", text === null ? { id: opts.id, text: null } : { text, ...opts });
 
-/** Opens a file, a Markdown one's cursor at a 0-based line or a heading. Needs `atomd.workspace.open`. */
-export const openFile = (path: string, at: { line?: number; heading?: string } = {}) =>
-  call("atomd.workspace.open", { path, ...at });
+/** Hears the user press one of your status bar items (`id` its own; none for the item set without one). */
+const onStatusPressed = (fn: (e: { id?: string }) => void | Promise<void>) =>
+  host.on<{ id?: string }>("atomd.statusBar.pressed", fn);
+
+/** Opens a file, a Markdown one's cursor at a 0-based line or a heading. Needs `atomd.workspace.openFile`. */
+const openFile = (path: string, at: { line?: number; heading?: string } = {}) =>
+  call("atomd.workspace.openFile", { path, ...at });
 
 /** Moves a file (a note with its own attachments) to the trash, as Delete in atomd. Needs `atomd.vault.delete`, declared by name (a prefix doesn't grant it). */
-export const deleteFile = (path: string) => call("atomd.vault.delete", { path });
+const deleteFile = (path: string) => call("atomd.vault.delete", { path });
 
 /** Files or folders were created, modified, deleted or renamed, by anyone
- * (your own changes too), once atomd's index has them. Needs `atomd.vault.files`. */
-export const onVaultChanged = (fn: (batch: VaultChanged) => void) =>
+ * (your own changes too), once atomd's index has them. Needs `atomd.vault.queryFiles`. */
+const onVaultChanged = (fn: (batch: VaultChanged) => void) =>
   host.on<VaultChanged>("atomd.vault.changed", fn);
 
-/** Replaces the open note's selection (inserts at the cursor when none; lines as Markdown blocks), one undo step. Needs `atomd.editor.replaceSelection`. API 1.2. */
-export const replaceSelection = (path: string, text: string) =>
+/** Replaces the open note's selection (inserts at the cursor when none; lines as Markdown blocks), one undo step. Needs `atomd.editor.replaceSelection`. */
+const replaceSelection = (path: string, text: string) =>
   call("atomd.editor.replaceSelection", { path, text });
 
 // --- Panels (1.11; macOS, Windows, iOS) -------------------------------------
@@ -512,26 +535,26 @@ export const replaceSelection = (path: string, text: string) =>
 export type PanelMessage<T = unknown> = { view: string; leaf: string | null; data: T };
 
 /** The plugin hears its panels. */
-export const onPanelMessage = <T = unknown>(fn: (m: PanelMessage<T>) => void) =>
+const onPanelMessage = <T = unknown>(fn: (m: PanelMessage<T>) => void) =>
   host.on<PanelMessage<T>>("atomd.panel.message", fn);
 
 /** The plugin tells its panels: all, or those of `view` or in tab `leaf`. */
-export const postToPanels = (data: unknown, to: { view?: string; leaf?: string } = {}) =>
+const postToPanels = (data: unknown, to: { view?: string; leaf?: string } = {}) =>
   post("atomd.panel.post", { data, ...to });
 
 /** In a panel: what it is (`view`, its tab `leaf`, and the `state` the tab kept). */
-export const panelParams = params as HostParams & {
+const panelParams = params as HostParams & {
   view: string;
   leaf: string | null;
   state: unknown;
 };
 
 /** In a panel: the plugin tells it. */
-export const onPluginMessage = <T = unknown>(fn: (data: T) => void) =>
+const onPluginMessage = <T = unknown>(fn: (data: T) => void) =>
   host.on<{ data: T }>("atomd.panel.message", (m) => fn(m.data));
 
 /** In a panel: tell the plugin. */
-export const postToPlugin = (data: unknown) => post("atomd.panel.post", { data });
+const postToPlugin = (data: unknown) => post("atomd.panel.post", { data });
 
 // --- A panel asking its plugin (serve / connect) -------------------------
 
@@ -602,97 +625,97 @@ export function connect<S extends Served<any>>(options: {
   });
 }
 
-/** The bar at the top of a panel's tab, drawn by atomd as a note's is (API 1.39): crumbs, a status
+/** The bar at the top of a panel's tab, drawn by atomd as a note's is: crumbs, a status
  * line, buttons. `null` takes it away. From a panel, its own tab by default. Draw no bar of your own:
  * this one follows the theme, the font size and the window's layout. */
-export const setHeader = (header: ViewHeader | null, leaf: string | null = panelParams.leaf) =>
+const setHeader = (header: ViewHeader | null, leaf: string | null = panelParams.leaf) =>
   leaf ? call("atomd.view.setHeader", { leaf, header }) : Promise.resolve(null);
 
 /** A crumb or button of the header pressed: its `id`. From a panel, its own tab's by default. */
-export const onHeaderPress = (fn: (id: string, leaf: string) => void, leaf: string | null = panelParams.leaf) =>
-  host.on<ViewEvent>("atomd.view.event", (e) => {
+const onHeaderPress = (fn: (id: string, leaf: string) => void, leaf: string | null = panelParams.leaf) =>
+  host.on<ViewEvent>("atomd.view.action", (e) => {
     if (e.action === "press" && e.leaf && (!leaf || e.leaf === leaf)) fn(e.id, e.leaf);
   });
 
-/** Whiteboard `path`'s nodes and edges, and its `rev` for `applyCanvas` (API 1.42). */
-export const readCanvas = (path: string) => call("atomd.canvas.read", { path });
+/** Whiteboard `path`'s nodes and edges, and its `rev` for `applyCanvas`. */
+const readCanvas = (path: string) => call("atomd.canvas.read", { path });
 
-/** Changes whiteboard `path`, all of `ops` or none; refused if it changed since `rev`. An open whiteboard shows them at once, and ⌘Z undoes them (API 1.42). */
-export const applyCanvas = (path: string, ops: CanvasOp[], rev?: string) =>
+/** Changes whiteboard `path`, all of `ops` or none; refused if it changed since `rev`. An open whiteboard shows them at once, and ⌘Z undoes them. */
+const applyCanvas = (path: string, ops: CanvasOp[], rev?: string) =>
   call("atomd.canvas.apply", rev === undefined ? { path, ops } : { path, ops, rev });
 
-/** Files or a folder dropped on this view's tab from atomd's tree (API 1.41; the view's `drops` in
+/** Files or a folder dropped on this view's tab from atomd's tree (the view's `drops` in
  * the manifest names what it takes): vault paths, and where in the tab. From a panel, its own tab's. */
 export type DropEvent = { kind: "file" | "folder"; paths: string[]; x: number; y: number; leaf: string; view: string };
-export const onDrop = (fn: (e: DropEvent) => void, leaf: string | null = panelParams.leaf) =>
-  host.on<ViewEvent>("atomd.view.event", (e) => {
+const onDrop = (fn: (e: DropEvent) => void, leaf: string | null = panelParams.leaf) =>
+  host.on<ViewEvent>("atomd.view.action", (e) => {
     if (e.action !== "drop" || !e.leaf || (leaf && e.leaf !== leaf)) return;
     const v = e.value as unknown as Omit<DropEvent, "leaf" | "view">;
     fn({ ...v, leaf: e.leaf, view: e.view });
   });
 
 /** In a panel in a tab: keep `state` with the tab; the panel reads it back as `panelParams.state`. */
-export const keepState = (state: unknown) =>
-  panelParams.leaf ? post("atomd.view.setState", { leaf: panelParams.leaf, state }) : undefined;
+const keepState = (state: unknown, leaf: string | null = panelParams.leaf) =>
+  leaf ? post("atomd.view.setState", { leaf, state }) : undefined;
 
-// --- Plugins calling plugins (API 1.22) ---------------------------------
+// --- Plugins calling plugins ---------------------------------
 
 /** Answers other plugins' calls of the methods in `contributes.api`: each handler gets the
  * call's `args` and the caller's id; what it returns (or throws) is the answer. */
-export const expose = (methods: Record<string, (args: any, caller: string) => unknown>) =>
-  host.on<{ id: number; caller: string; method: string; args: unknown }>(
-    "atomd.plugins.called",
-    async ({ id, caller, method, args }) => {
+const expose = (methods: Record<string, (args: any, caller: string) => unknown>) =>
+  host.on<{ seq: number; caller: string; method: string; args: unknown }>(
+    "atomd.plugins.request",
+    async ({ seq, caller, method, args }) => {
       try {
         const handler = Object.hasOwn(methods, method) ? methods[method] : undefined;
         if (typeof handler !== "function") throw new Error(`no method ${method}`);
-        post("atomd.plugins.reply", { id, result: (await handler(args, caller)) ?? null });
+        post("atomd.plugins.request", { seq, result: (await handler(args, caller)) ?? null });
       } catch (e: any) {
-        post("atomd.plugins.reply", { id, error: String(e?.message ?? e) });
+        post("atomd.plugins.request", { seq, error: String(e?.message ?? e) });
       }
     },
   );
 
 /** Calls `method` of plugin `plugin` (declared as `atomd.plugins.call:<plugin>:<method>` in `capabilities.host`). */
-export const callPlugin = <T = unknown>(plugin: string, method: string, args?: unknown, timeout?: number) =>
+const callPlugin = <T = unknown>(plugin: string, method: string, args?: unknown, timeout?: number) =>
   call("atomd.plugins.call", { plugin, method, args, timeout }) as Promise<T>;
 
 /** Tells the plugins that hear it of `topic` (one of `contributes.events`). */
-export const emit = (topic: string, data?: unknown) =>
+const emit = (topic: string, data?: unknown) =>
   call("atomd.plugins.emit", { topic, data });
 
 /** Hears `topic` of plugin `plugin` (declared as `atomd.plugins.listen:<plugin>:<topic>` in `capabilities.host`). */
-export const onPluginEvent = <T = unknown>(plugin: string, topic: string, fn: (data: T) => void) =>
-  host.on<{ plugin: string; topic: string; data: T }>("atomd.plugins.event", (e) => {
+const onPluginEvent = <T = unknown>(plugin: string, topic: string, fn: (data: T) => void) =>
+  host.on<{ plugin: string; topic: string; data: T }>("atomd.plugins.emitted", (e) => {
     if (e.plugin === plugin && e.topic === topic) fn(e.data);
   });
 
 /** The plugins named in its exact call or listen grants: installed, on, and what they offer this one. */
-export const listPlugins = () =>
+const listPlugins = () =>
   call("atomd.plugins.list", undefined);
 
-// --- In the editor as it happens (API 1.24) -------------------------------
+// --- In the editor as it happens -------------------------------
 
 /** One change of `transaction`: `from`..`to` (an insertion at `from` without `to`) becomes `text`. */
-export type Change = HostCalls["atomd.editor.transaction"]["data"]["changes"][number];
+export type Change = HostCalls["atomd.editor.edit"]["data"]["changes"][number];
 
 /** Changes the open note `path` in one undo step. Positions are of `version` (moved through the edits
  * made since; `ERR_STALE` when the text they were in is gone), or of now without it. */
-export const transaction = (path: string, changes: Change[], opts: { version?: number; selection?: { from: number; to?: number } } = {}) =>
-  call("atomd.editor.transaction", { path, changes, ...opts });
+const transaction = (path: string, changes: Change[], opts: { version?: number; selection?: { from: number; to?: number } } = {}) =>
+  call("atomd.editor.edit", { path, changes, ...opts });
 
 /** What was pasted (or dropped) into the open note, held for this plugin (`contributes.editorPaste`). */
 export type Paste = { seq: number; kind: "paste" | "drop"; path: string; text: string; from: number; to: number; version: number };
 
 /** Takes the pastes `contributes.editorPaste` matches. The handler answers within a second, or the paste goes
  * in as pasted: a string goes in instead, `true` means it put in what it wanted itself, nothing lets it in. */
-export const onPaste = (fn: (p: Paste) => string | boolean | void | Promise<string | boolean | void>) =>
-  host.on<Paste>("atomd.editor.paste", async (p) => {
+const onPaste = (fn: (p: Paste) => string | boolean | void | Promise<string | boolean | void>) =>
+  host.on<Paste>("atomd.editor.willPaste", async (p) => {
     let answer: string | boolean | void = undefined;
     try {
       answer = await fn(p);
     } finally {
-      call("atomd.editor.paste", {
+      call("atomd.editor.willPaste", {
         seq: p.seq,
         text: typeof answer === "string" ? answer : null,
         handled: answer === true,
@@ -700,24 +723,52 @@ export const onPaste = (fn: (p: Paste) => string | boolean | void | Promise<stri
     }
   });
 
-/** Files pasted, dropped or picked into a note, already saved and linked there (`contributes.attachments`). */
+/** Files pasted, dropped or picked into file `to`, already saved and linked there (`contributes.attachments`). */
 export type AttachmentAdded = {
-  note: string;
+  to: string;
   files: { path: string; name: string; mime: string; size: number }[];
   source: "paste" | "drop" | "pick";
 };
 
-/** Hears of the files added to notes (`contributes.attachments`, API 1.67). Nothing waits for the handler: change
+/** Hears of the files added to notes (`contributes.attachments`). Nothing waits for the handler: change
  * where their links lead with `relink`. */
-export const onAttachment = (fn: (e: AttachmentAdded) => void | Promise<void>) =>
-  host.on<AttachmentAdded>("atomd.attachment.added", fn);
+const onAttachment = (fn: (e: AttachmentAdded) => void | Promise<void>) =>
+  host.on<AttachmentAdded>("atomd.vault.attached", fn);
 
 /** In note `path`, the links, images and embeds that lead to `from` (a vault path or an http(s) address) lead to
- * `to` instead: another file of the vault, or a web address (API 1.67). */
-export const relink = (path: string, from: string, to: string) => call("atomd.vault.relink", { path, from, to });
+ * `to` instead: another file of the vault, or a web address. */
+const relink = (path: string, from: string, to: string) => call("atomd.vault.relink", { path, from, to });
+
+/** Hears tasks whose status the user or another plugin changed (`contributes.taskChanged`). Nothing
+ * waits for the handler: `setTask` with the event's `seq` joins the user's change as one undo step. */
+const onTaskChanged = (fn: (e: TaskChanged) => void | Promise<void>) =>
+  host.on<TaskChanged>("atomd.vault.taskChanged", fn);
+
+// --- Schedules and notifications ----------------------------------
+
+/** Wakes the plugin at set times, kept by atomd on this device: `at` once, `cron` or `every` again. With
+ * `notify`, a system notification shows then too. Same `id`, replaced. Answers when it is due next (ms). */
+const schedule = (s: ScheduleSet) => call("atomd.schedules.set", s);
+
+const cancelSchedule = (id: string) => call("atomd.schedules.cancel", { id });
+
+const listSchedules = () => call("atomd.schedules.list", undefined);
+
+/** Hears its schedules due; the plugin is started first if it waits. `late`: missed while atomd was closed. */
+const onScheduleDue = (fn: (e: ScheduleDue) => void | Promise<void>) =>
+  host.on<ScheduleDue>("atomd.schedules.due", fn);
+
+/** Shows a system notification now (the user is asked the first time). Same `id`, replaced. */
+const showNotification = (id: string, n: Notify) => call("atomd.notifications.show", { id, ...n });
+
+const closeNotification = (id: string) => call("atomd.notifications.close", { id });
+
+/** Hears the user press one of its notifications (a schedule's has the schedule's `id`). */
+const onNotificationPressed = (fn: (e: { id: string }) => void | Promise<void>) =>
+  host.on<{ id: string }>("atomd.notifications.pressed", fn);
 
 /** Hears Save (⌘S) first (`contributes.willSave`): the note is saved once the handler is done, or after a second. */
-export const onWillSave = (fn: (e: { seq: number; path: string; version: number }) => void | Promise<void>) =>
+const onWillSave = (fn: (e: { seq: number; path: string; version: number }) => void | Promise<void>) =>
   host.on<{ seq: number; path: string; version: number }>("atomd.editor.willSave", async (e) => {
     try {
       await fn(e);
@@ -726,25 +777,25 @@ export const onWillSave = (fn: (e: { seq: number; path: string; version: number 
     }
   });
 
-// --- Voice (API 1.45) --------------------------------------------------------
+// --- Voice --------------------------------------------------------
 
 /** A voice error's code (`ERR_NO_MODEL`, `ERR_MIC_BUSY`…), from its message. */
-export const voiceErrorCode = (e: unknown): string | null =>
+const voiceErrorCode = (e: unknown): string | null =>
   /^(ERR_[A-Z_]+):/.exec(String((e as Error)?.message ?? e))?.[1] ?? null;
 
-/** The speech models of Settings → AI and the system's recognizer. Needs `atomd.voice.models`. */
-export const voiceModels = () => call("atomd.voice.models", undefined);
+/** The speech models of Settings → AI and the system's recognizer. Needs `atomd.voice.listModels`. */
+const voiceModels = () => call("atomd.voice.listModels", undefined);
 
 /** An audio file to text: `from` a file of your folder, or `path` one of the vault (with
  * `atomd.vault.read`). Waits for the provider (no timeout). Needs `atomd.voice.transcribe`. */
-export const transcribe = (audio: { from: string } | { path: string }, opts: { model?: string; lang?: string; timestamps?: boolean; prompt?: string } = {}) =>
+const transcribe = (audio: { from: string } | { path: string }, opts: { model?: string; lang?: string; timestamps?: boolean; prompt?: string } = {}) =>
   call("atomd.voice.transcribe", { ...audio, ...opts }, { timeout: 0 });
 
 /** Speech under way: `done` resolves when it ends (`reason` says how). */
 export type Speech = { id: number; done: Promise<VoiceEnded>; stop(): Promise<void> };
 
-/** Says `text` aloud. Needs `atomd.voice.speak` and `atomd.voice.stop`. */
-export async function speak(text: string, opts: { model?: string; voice?: string; rate?: number } = {}): Promise<Speech> {
+/** Says `text` aloud. Needs `atomd.voice.speak` and `atomd.voice.stopSpeaking`. */
+async function speak(text: string, opts: { model?: string; voice?: string; rate?: number } = {}): Promise<Speech> {
   let off: () => void = () => {};
   const ended = new Map<number, VoiceEnded>();
   let settle: ((e: VoiceEnded) => void) | null = null;
@@ -759,11 +810,11 @@ export async function speak(text: string, opts: { model?: string; voice?: string
     const early = ended.get(id);
     if (early) { off(); resolve(early); } else settle = resolve;
   });
-  return { id, done, stop: async () => { await call("atomd.voice.stop", { id }); } };
+  return { id, done, stop: async () => { await call("atomd.voice.stopSpeaking", { id }); } };
 }
 
 /** Says `text` into `to`, a file of your folder (its extension the format). Needs `atomd.voice.speak`. */
-export const speakToFile = (text: string, to: string, opts: { model?: string; voice?: string; rate?: number } = {}) =>
+const speakToFile = (text: string, to: string, opts: { model?: string; voice?: string; rate?: number } = {}) =>
   call("atomd.voice.speak", { text, to, ...opts }, { timeout: 0 }) as Promise<{ path: string; size: number }>;
 
 /** A microphone session: what is heard as it comes, the transcript at `stop()`. */
@@ -783,8 +834,8 @@ export type Listening = {
 };
 
 /** Listens through the microphone (the system asks the user the first time). One session has it
- * at a time (`ERR_MIC_BUSY`). Needs `atomd.voice.listen.start`, `.stop` and `.cancel`. */
-export async function listen(opts: { model?: string; lang?: string; partial?: boolean; maxMs?: number } = {}): Promise<Listening> {
+ * at a time (`ERR_MIC_BUSY`). Needs `atomd.voice.startListening`, `.stop` and `.cancel`. */
+async function listen(opts: { model?: string; lang?: string; partial?: boolean; maxMs?: number } = {}): Promise<Listening> {
   const partial: ((t: string) => void)[] = [], final: ((s: TranscriptSegment) => void)[] = [], ended: ((e: VoiceEnded) => void)[] = [];
   let session = -1;
   const early: [string, any][] = [];
@@ -802,7 +853,7 @@ export async function listen(opts: { model?: string; lang?: string; partial?: bo
   ];
   let started: { session: number; model: string };
   try {
-    started = await call("atomd.voice.listen.start", opts);
+    started = await call("atomd.voice.startListening", opts);
   } catch (e) {
     offs.forEach((off) => off());
     throw e;
@@ -813,15 +864,15 @@ export async function listen(opts: { model?: string; lang?: string; partial?: bo
     onPartial(fn) { partial.push(fn); return self; },
     onFinal(fn) { final.push(fn); return self; },
     onEnded(fn) { ended.push(fn); return self; },
-    stop: () => call("atomd.voice.listen.stop", { session }, { timeout: 0 }) as Promise<Transcript>,
-    cancel: async () => { await call("atomd.voice.listen.cancel", { session }); },
+    stop: () => call("atomd.voice.stopListening", { session }, { timeout: 0 }) as Promise<Transcript>,
+    cancel: async () => { await call("atomd.voice.cancelListening", { session }); },
   };
   // Events that came before the answer, once the caller had a turn to listen.
   setTimeout(() => early.splice(0).forEach(([n, e]) => route(n, e)), 0);
   return self;
 }
 
-// --- Recordings (API 1.48) ----------------------------------------------------
+// --- Recordings ----------------------------------------------------
 
 /** A recording: its text as it comes, how it goes, the transcript and audio at `stop()`. */
 export type Recording = {
@@ -844,13 +895,13 @@ export type Recording = {
   cancel(): Promise<void>;
 };
 
-/** What this device records: `mic`, and on macOS 14.2+ `system` and `both`. Needs `atomd.voice.record.sources`. */
-export const recordSources = () => call("atomd.voice.record.sources", undefined) as Promise<RecordSource[]>;
+/** What this device records: `mic`, and on macOS 14.2+ `system` and `both`. Needs `atomd.recording.listSources`. */
+const recordSources = () => call("atomd.recording.listSources", undefined) as Promise<RecordSource[]>;
 
 /** Records for long, written down as it goes. `system` and `both` record other apps' sound: atomd asks the
  * user first, once. One recording in the app (`ERR_MIC_BUSY`). `model: "none"` only records.
  * Needs `atomd.voice.record.*`. */
-export async function record(opts: { source?: RecordSource; model?: string; lang?: string; maxMs?: number } = {}): Promise<Recording> {
+async function record(opts: { source?: RecordSource; model?: string; lang?: string; maxMs?: number } = {}): Promise<Recording> {
   const partial: ((t: string) => void)[] = [], final: ((s: TranscriptSegment) => void)[] = [];
   const status: ((s: RecordStatus) => void)[] = [], ended: ((e: VoiceEnded) => void)[] = [];
   let session = -1;
@@ -866,13 +917,13 @@ export async function record(opts: { source?: RecordSource; model?: string; lang
   const offs = [
     host.on<any>("atomd.voice.partial", (e) => route("partial", e)),
     host.on<any>("atomd.voice.final", (e) => route("final", e)),
-    host.on<RecordStatus>("atomd.voice.record.status", (e) => route("status", e)),
+    host.on<RecordStatus>("atomd.recording.statusChanged", (e) => route("status", e)),
     host.on<VoiceEnded>("atomd.voice.ended", (e) => route("ended", e)),
   ];
   let started: { session: number; model: string; source: RecordSource };
   try {
     // The user may be asked first: no time limit.
-    started = await call("atomd.voice.record.start", opts, { timeout: 0 });
+    started = await call("atomd.recording.start", opts, { timeout: 0 });
   } catch (e) {
     offs.forEach((off) => off());
     throw e;
@@ -884,36 +935,36 @@ export async function record(opts: { source?: RecordSource; model?: string; lang
     onFinal(fn) { final.push(fn); return self; },
     onStatus(fn) { status.push(fn); return self; },
     onEnded(fn) { ended.push(fn); return self; },
-    pause: async () => { await call("atomd.voice.record.pause", { session }); },
-    resume: async () => { await call("atomd.voice.record.resume", { session }); },
-    stop: (o = {}) => call("atomd.voice.record.stop", { session, ...o }, { timeout: 0 }) as Promise<Recorded>,
-    cancel: async () => { await call("atomd.voice.record.cancel", { session }); },
+    pause: async () => { await call("atomd.recording.pause", { session }); },
+    resume: async () => { await call("atomd.recording.resume", { session }); },
+    stop: (o = {}) => call("atomd.recording.stop", { session, ...o }, { timeout: 0 }) as Promise<Recorded>,
+    cancel: async () => { await call("atomd.recording.cancel", { session }); },
   };
   setTimeout(() => early.splice(0).forEach(([n, e]) => route(n, e)), 0);
   return self;
 }
 
 /** A recording of yours left when atomd ended, kept in `recordings/` of your folder. */
-export const onRecordingRecovered = (fn: (e: { path: string; size: number }) => void) =>
-  host.on<{ path: string; size: number }>("atomd.voice.record.recovered", fn);
+const onRecordingRecovered = (fn: (e: { path: string; size: number }) => void) =>
+  host.on<{ path: string; size: number }>("atomd.recording.recovered", fn);
 
-// --- AI chat (API 1.50) -------------------------------------------------------
+// --- AI chat -------------------------------------------------------
 
 /** The user's AI models that chat (Settings → AI). Needs `atomd.ai.*`. */
-export const aiModels = () => call("atomd.ai.models", undefined) as Promise<AiModel[]>;
+const aiModels = () => call("atomd.ai.listModels", undefined) as Promise<AiModel[]>;
 
 type ChatOptions = { model?: string; maxTokens?: number; temperature?: number; json?: boolean };
 
 /** Sends `messages` to a model of the user's (`model`, or the first) and waits for its whole reply.
  * The key stays in atomd. `json: true` asks for a JSON object. Needs `atomd.ai.*`. */
-export const chat = (messages: ChatMessage[], opts: ChatOptions = {}) =>
+const chat = (messages: ChatMessage[], opts: ChatOptions = {}) =>
   call("atomd.ai.chat", { messages, ...opts }, { timeout: 0 }) as Promise<ChatReply>;
 
 /** A reply on its way: `onText` gets each piece; `done` the whole of it; `cancel()` stops it. */
 export type ChatStream = { id: number; done: Promise<ChatReply>; cancel(): Promise<void> };
 
 /** Like `chat`, the reply passed on as it is written. */
-export async function chatStream(messages: ChatMessage[], onText: (piece: string) => void, opts: ChatOptions = {}): Promise<ChatStream> {
+async function chatStream(messages: ChatMessage[], onText: (piece: string) => void, opts: ChatOptions = {}): Promise<ChatStream> {
   let id = -1;
   const early: [string, any][] = [];
   let finish!: (r: ChatReply) => void, fail!: (e: unknown) => void;
@@ -940,17 +991,17 @@ export async function chatStream(messages: ChatMessage[], onText: (piece: string
   return { id, done, cancel: async () => { await call("atomd.ai.cancel", { id }); } };
 }
 
-// --- Apps using audio (API 1.51) -------------------------------------------------
+// --- Apps using audio -------------------------------------------------
 
 /** The other apps using audio now: taking `input` (a microphone) or playing `output`. One doing both
- * for a while is most likely a call. Empty where atomd can't tell. Needs `atomd.audio.apps`. */
-export const audioApps = () => call("atomd.audio.apps", undefined) as Promise<AudioApp[]>;
+ * for a while is most likely a call. Empty where atomd can't tell. Needs `atomd.audio.listApps`. */
+const audioApps = () => call("atomd.audio.listApps", undefined) as Promise<AudioApp[]>;
 
-/** The other apps using audio, or what they do, changed (looked at every 2 s). Needs `atomd.audio.apps`. */
-export const onAudioChanged = (fn: (apps: AudioApp[]) => void) =>
+/** The other apps using audio, or what they do, changed (looked at every 2 s). Needs `atomd.audio.listApps`. */
+const onAudioChanged = (fn: (apps: AudioApp[]) => void) =>
   host.on<{ apps: AudioApp[] }>("atomd.audio.changed", (e) => fn(e.apps));
 
-// --- Extending atomd's agent (API 1.56; pi's extensions) ----------------------
+// --- Extending atomd's agent (pi's extensions) ----------------------
 
 /** What a tool, hook or command of atomd's agent is run for: its chat, and whether atomd stopped waiting. */
 export type AgentContext = { chat: string; signal: { cancelled: boolean } };
@@ -976,21 +1027,21 @@ let agentListening = false;
 function agentListen() {
   if (agentListening) return;
   agentListening = true;
-  host.on<{ id: number; chat: string; hook: string; data: any }>("atomd.agent.hook", async ({ id, chat, hook, data }) => {
+  host.on<{ seq: number; chat: string; hook: string; data: any }>("atomd.agent.hook", async ({ seq, chat, hook, data }) => {
     const signal = { cancelled: false };
-    agentRunning.set(id, signal);
+    agentRunning.set(seq, signal);
     try {
       let result: unknown = null;
       if (hook === "tool") {
         const fn = Object.hasOwn(agentToolFns, data.name) ? agentToolFns[data.name] : undefined;
         if (!fn) throw new Error(`no tool ${data.name}`);
         const update = (partial: Partial<AgentToolResult> | string) =>
-          post("atomd.agent.toolUpdate", { id, partial: (typeof partial === "string" ? { content: partial } : partial) as AgentToolResult });
+          post("atomd.agent.updateTool", { seq, partial: (typeof partial === "string" ? { content: partial } : partial) as AgentToolResult });
         result = await fn(data.args, { chat, signal, toolCallId: data.toolCallId, update });
       } else if (hook === "provider") {
         const fn = Object.hasOwn(agentProviderFns, data.provider) ? agentProviderFns[data.provider] : undefined;
         if (!fn) throw new Error(`no provider ${data.provider}`);
-        const stream = (piece: AgentStreamPiece) => post("atomd.agent.toolUpdate", { id, partial: piece as any });
+        const stream = (piece: AgentStreamPiece) => post("atomd.agent.updateTool", { seq, partial: piece as any });
         result = await fn(data, { chat, signal, stream });
       } else if (hook === "mention_search" || hook === "mention_resolve") {
         const src = Object.hasOwn(mentionFns, data.source) ? mentionFns[data.source] : undefined;
@@ -1003,18 +1054,18 @@ function agentListen() {
       } else if (Object.hasOwn(agentHookFns, hook)) {
         result = await agentHookFns[hook](data, { chat, signal });
       }
-      if (!signal.cancelled) post("atomd.agent.hookReply", { id, result: result ?? null });
+      if (!signal.cancelled) post("atomd.agent.hook", { seq, result: result ?? null });
     } catch (e: any) {
-      if (!signal.cancelled) post("atomd.agent.hookReply", { id, error: String(e?.message ?? e) });
+      if (!signal.cancelled) post("atomd.agent.hook", { seq, error: String(e?.message ?? e) });
     } finally {
-      agentRunning.delete(id);
+      agentRunning.delete(seq);
     }
   });
-  host.on<{ id: number }>("atomd.agent.hookCancel", ({ id }) => {
-    const s = agentRunning.get(id);
+  host.on<{ seq: number }>("atomd.agent.hookCancelled", ({ seq }) => {
+    const s = agentRunning.get(seq);
     if (s) s.cancelled = true;
   });
-  host.on<{ chat: string; event: string; data: any }>("atomd.agent.event", ({ chat, event, data }) => {
+  host.on<{ chat: string; event: string; data: any }>("atomd.agent.progress", ({ chat, event, data }) => {
     for (const fn of agentEventFns[event] ?? []) fn(data, chat);
   });
 }
@@ -1022,14 +1073,14 @@ function agentListen() {
 /** Runs the tools of `contributes.agentTools`, by name (pi's `registerTool` `execute`): what a tool
  * returns the model reads (a string, or `{content, isError?, details?, terminate?}`); what it throws is
  * an error the model reads. */
-export function agentTools(tools: Record<string, AgentToolFn>) {
+function agentTools(tools: Record<string, AgentToolFn>) {
   Object.assign(agentToolFns, tools);
   agentListen();
 }
 
 /** Answers hook `hook` of `contributes.agentHooks` (pi's `pi.on(event, handler)` for the events that
  * change something): return nothing to change nothing. atomd waits 10 s, then goes on without it. */
-export function onAgentHook<K extends Exclude<keyof AgentHooks, "tool" | "command" | "provider" | "mention_search" | "mention_resolve">>(
+function onAgentHook<K extends Exclude<keyof AgentHooks, "tool" | "command" | "provider" | "mention_search" | "mention_resolve">>(
   hook: K,
   fn: (data: AgentHooks[K]["data"], ctx: AgentContext) => AgentHooks[K]["result"] | void | Promise<AgentHooks[K]["result"] | void>,
 ) {
@@ -1038,14 +1089,14 @@ export function onAgentHook<K extends Exclude<keyof AgentHooks, "tool" | "comman
 }
 
 /** Hears `event` of `contributes.agentHooks` (`agent_start`, `turn_end`, `tool_execution_end`…). */
-export function onAgentEvent<K extends keyof AgentEvents>(event: K, fn: (data: AgentEvents[K], chat: string) => void) {
+function onAgentEvent<K extends keyof AgentEvents>(event: K, fn: (data: AgentEvents[K], chat: string) => void) {
   (agentEventFns[event] ??= []).push(fn);
   agentListen();
 }
 
 /** Answers `/name` of `contributes.agentCommands` typed in a chat with atomd's agent (pi's
  * `registerCommand`): `args` is what follows the name. */
-export function onAgentCommand(name: string, fn: (args: string, ctx: AgentContext) => unknown) {
+function onAgentCommand(name: string, fn: (args: string, ctx: AgentContext) => unknown) {
   agentCommandFns[name] = fn;
   agentListen();
 }
@@ -1059,46 +1110,125 @@ export type MentionSource = {
 };
 
 /** Answers `@` source `id` of `contributes.mentions`. */
-export function onMention(id: string, source: MentionSource) {
+function onMention(id: string, source: MentionSource) {
   mentionFns[id] = source;
   agentListen();
 }
 
 /** Sends `text` to chat `chat` as the user's message (pi's `sendUserMessage`): it starts the agent,
  * or waits for its next turn while it works. Needs `atomd.agent.send`. */
-export const agentSend = (chat: string, text: string, deliverAs?: "steer" | "followUp") =>
+const agentSend = (chat: string, text: string, deliverAs?: "steer" | "followUp") =>
   call("atomd.agent.send", { chat, text, deliverAs });
 
-/** The tools atomd's agent may have in chat `chat`, and those on. Needs `atomd.agent.tools`. */
-export const agentToolList = (chat: string) =>
-  call("atomd.agent.tools", { chat }) as Promise<{ all: AgentToolInfo[]; active: string[] }>;
+/** The tools atomd's agent may have in chat `chat`, and those on. Needs `atomd.agent.listTools`. */
+const agentToolList = (chat: string) =>
+  call("atomd.agent.listTools", { chat }) as Promise<{ all: AgentToolInfo[]; active: string[] }>;
 
 /** Turns on only `tools` in chat `chat` from its next run (pi's `setActiveTools`). Needs `atomd.agent.setActiveTools`. */
-export const setActiveAgentTools = (chat: string, tools: string[]) =>
+const setActiveAgentTools = (chat: string, tools: string[]) =>
   call("atomd.agent.setActiveTools", { chat, tools });
 
 /** Writes the replies of provider `provider`'s models (`contributes.agentProviders`; pi's
  * `registerProvider` with its own `streamSimple`): `request` holds the conversation and the tools;
  * `ctx.stream` each piece as it comes (`{text}`, `{thinking}`, `{toolCall}`, `{toolArgs}`). Return
  * `{content, usage?, stop?}`, or nothing: the reply is then what was streamed. */
-export function onAgentProvider(provider: string, fn: AgentProviderFn) {
+function onAgentProvider(provider: string, fn: AgentProviderFn) {
   agentProviderFns[provider] = fn;
   agentListen();
 }
 
 /** Keeps `data` with chat `chat` (pi's `appendEntry`): never sent to the model; read back with
  * `agentEntries`. */
-export const appendAgentEntry = (chat: string, customType: string, data?: unknown) =>
+const appendAgentEntry = (chat: string, customType: string, data?: unknown) =>
   call("atomd.agent.appendEntry", { chat, customType, data });
 
 /** The entries this plugin kept with chat `chat` (the latest 1000), of `customType` when given. */
-export const agentEntries = (chat: string, customType?: string) =>
-  call("atomd.agent.entries", { chat, customType }) as Promise<AgentEntry[]>;
+const agentEntries = (chat: string, customType?: string) =>
+  call("atomd.agent.listEntries", { chat, customType }) as Promise<AgentEntry[]>;
 
-/** The models atomd's agent may use, and the one it uses. Needs `atomd.agent.models`. */
-export const agentModels = () =>
-  call("atomd.agent.models", undefined) as Promise<{ all: AgentModelInfo[]; current: string | null }>;
+/** The models atomd's agent may use, and the one it uses. Needs `atomd.agent.listModels`. */
+const agentModels = () =>
+  call("atomd.agent.listModels", undefined) as Promise<{ all: AgentModelInfo[]; current: string | null }>;
 
 /** The model atomd's agent uses from its next run (pi's `setModel`; null: the first). Needs
  * `atomd.agent.setModel`. */
-export const setAgentModel = (model: string | null) => call("atomd.agent.setModel", { model });
+const setAgentModel = (model: string | null) => call("atomd.agent.setModel", { model });
+
+// --- The API by area, as atomd's host names it (`atomd.<area>.<name>`) ------
+
+/** Files of the vault: read, write, query, and hear them change. */
+export const vault = {
+  read: readFile, create: createFile, write: writeFile, edit: editFile, process, rename: renameFile, delete: deleteFile,
+  readMetadata: getMetadata, readBlocks: getBlocks, eachBlock,
+  queryFiles, queryMarkdown, eachFile, queryTasks, eachTask, queryLinks: getLinks,
+  setTask, setSection, relink,
+  queryRows: rowsOf, addRow, updateRow, deleteRow, moveRow,
+  onChanged: onVaultChanged, onTaskChanged, onAttached: onAttachment,
+};
+
+/** The document open in the editor. */
+export const editor = {
+  read: readEditor, insert: insertAtCursor, replaceSelection, edit: transaction, replaceMark,
+  setHeader: setFileHeader, onHeader: onFileHeader, onHeaderPressed: onFileHeaderPress,
+  onFileChanged: onEditorChanged, onEdited: onEditorEdited, onMarkPressed: onMarkPress,
+  onWillPaste: onPaste, onWillSave,
+};
+
+/** Tabs and splits. */
+export const workspace = { openFile };
+
+/** Its views in tabs. */
+export const view = { render: drawView, setHeader, onHeaderPressed: onHeaderPress, onDrop, setState: keepState };
+
+/** Its panels and the plugin, talking by message. */
+export const panel = { params: panelParams, post: postToPanels, onMessage: onPanelMessage, onPluginMessage };
+
+/** atomd's commands and its own. */
+export const commands = { list: listCommands, run: runCommand, onInvoked: onCommand };
+
+/** Its settings. */
+export const settings = { get: getSettings, set: setSetting, onChanged: onSettingsChanged, onOpened: onSettingsOpened, render: drawSettings };
+
+/** Dialogs: text, a yes or no, a pick, or one of its own. */
+export const dialog = { prompt, confirm, pick, show: showModal };
+
+/** A short notice at the bottom of the window. */
+export const toast = { show: notify };
+
+/** Its item in the status bar. */
+export const statusBar = { set: setStatus, onPressed: onStatusPressed };
+
+/** Whiteboards. */
+export const canvas = { read: readCanvas, apply: applyCanvas };
+
+/** Other plugins: their methods and events. */
+export const plugins = { expose, call: callPlugin, emit, on: onPluginEvent, list: listPlugins };
+
+/** Times that wake the plugin. */
+export const schedules = { set: schedule, cancel: cancelSchedule, list: listSchedules, onDue: onScheduleDue };
+
+/** System notifications. */
+export const notifications = { show: showNotification, close: closeNotification, onPressed: onNotificationPressed };
+
+/** Speech: to text and aloud. */
+export const voice = { listModels: voiceModels, transcribe, speak, speakToFile, listen, errorCode: voiceErrorCode };
+
+/** Long recordings, written down as they go. */
+export const recording = { listSources: recordSources, start: record, onRecovered: onRecordingRecovered };
+
+/** The user's AI models. */
+export const ai = { listModels: aiModels, chat, chatStream };
+
+/** The other apps using audio. */
+export const audio = { listApps: audioApps, onChanged: onAudioChanged };
+
+/** atomd's agent: its tools, hooks and chats. */
+export const agent = {
+  provideTools: agentTools, onHook: onAgentHook, onProgress: onAgentEvent, onCommand: onAgentCommand,
+  onMention, onProvider: onAgentProvider,
+  send: agentSend, listTools: agentToolList, setActiveTools: setActiveAgentTools,
+  appendEntry: appendAgentEntry, listEntries: agentEntries, listModels: agentModels, setModel: setAgentModel,
+};
+
+/** The app: its language and look, and links addressed to the plugin. */
+export const app = { onChanged: onAppChanged, onUriOpened: onUri };

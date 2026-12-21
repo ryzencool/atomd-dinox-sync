@@ -1,19 +1,24 @@
 # Settings page
 
-Declare `"settingsView": { "kind": "spec" }` under `contributes` for a page
-drawn from a UI spec, or use `{"kind": "app", "entry": "panels/settings/bundle.js"}`
-for a TSX panel. The entry follows the panel bundle rules above. The
-custom page appears in **Settings → Plugins → Options** beneath any
-declarative fields. Open **Options** while the plugin is enabled to mount
-it. Closing **Options**, leaving Plugins or closing Settings unmounts it.
+Settings start as fields (`contributes.settings`, above): atomd draws them,
+on every platform, with no code. What fields can't say (an explanation, a
+status, a Test connection button) goes below them on a custom page:
+`"settingsView": { "kind": "spec" }` under `contributes`, drawn with
+`settings.render(() => …)` from `"atomd"` in elements. Only a page that is a tool
+of its own (a visual editor, a designer) is a TSX panel:
+`{"kind": "app", "entry": "panels/settings/bundle.js"}`, following the
+panel bundle rules above; keep required keys, switches and recovery
+actions in fields, as a panel doesn't show on every platform. The custom
+page appears in **Settings → Plugins → Options** beneath any declarative
+fields. Open **Options** while the plugin is enabled to mount it. Closing
+**Options**, leaving Plugins or closing Settings unmounts it.
 
-A spec page starts its plugin on open if it was waiting. Listen to
-`atomd.settings.opened {}`, or use `onSettingsOpened(fn)`, and render with
-`atomd.ui.render {view: "settings", content}`. The manifest grants this
-call. Supply `content` as for the sidebar, with a `spec`. Controls
-send `atomd.view.event` with `view: "settings"`. The plugin hears
-`atomd.settings.closed {}` when the page closes, and the rendered content
-is cleared until the next open.
+A spec page starts its plugin on open if it was waiting. `settings.render()`
+draws it on `atomd.settings.opened {}` and stops on `atomd.settings.closed
+{}`; underneath, it is `atomd.view.render {view: "settings", content}` with
+a `spec` (the manifest grants it), and controls send `atomd.view.action`
+with `view: "settings"`. The rendered content is cleared until the next
+open.
 
 A TSX page runs in its own panel engine under the same plugin grant.
 `host.params.view` is `"settings"` and `leaf` is `null`. The panel engine

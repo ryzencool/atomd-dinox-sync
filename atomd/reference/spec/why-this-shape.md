@@ -8,6 +8,6 @@
 | Talks to the app | `host.call` / `host.post` / `host.on`, every name a capability |
 | Looks like atomd | declarative views drawn by atomd (below) |
 
-A plugin's views are data drawn by atomd (Views, below), or, since API 1.11,
+A plugin's views are data drawn by atomd (Views, below), or,
 its own TSX app drawn inside atomd's window (Panels, below): a nested
 `AppView`, which since NSH 0.8.0 mounts its root in itself.

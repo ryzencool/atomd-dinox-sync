@@ -21,7 +21,7 @@ left out (logged) and the one under it stays; a file that isn't JSON, is
 over 256 KB or isn't there skips the plugin with the reason in Settings →
 Plugins.
 
-How a file is read (API 1.30), as CSS custom properties are:
+How a file is read, as CSS custom properties are:
 
 - `theme`'s values are both appearances', `light`'s the light one's and
   the dark one's unless `dark` sets it, `dark`'s the dark one's. A value
@@ -68,7 +68,7 @@ app's final values. Settings → Customize lists enabled plugins' tokens
 under their names. Edits are stored in the same `plugins` section of
 `themeOverrides`, and that section is included in imports and exports.
 
-#### The note's elements (API 1.47)
+#### The note's elements
 
 A theme also styles what a note is made of (headings, paragraphs, quotes,
 code, lists, tasks, tables, links, …) with `styles`: one key a selector,
@@ -118,7 +118,7 @@ color, font, size and line height the rest inherit), `h1`–`h6`, `p`,
 The whole contract is `docs/theming.md`, 10; Settings → Customize → Copy a
 prompt for AI gives it with the token names, for a chat to write a sheet.
 
-#### A theme written as CSS (API 1.47)
+#### A theme written as CSS
 
 A theme's `path` may end in `.css`: `:root`'s custom properties are its
 light (and both appearances') tokens, `.dark`'s its dark ones, and its
@@ -158,12 +158,12 @@ remove one.
 - Document: `body`, `placeholder`, `selection`, `link`, `link-hover`, `marker`, `code`, `code-border`, `code-foreground`, `mark`, `inserted`, `quote-border`, `rule`, `table-border`, `table-header`, `table-grip`, `checkbox-border`, `done-foreground`, `removed`.
 - Code highlighting: `syntax-comment`, `syntax-keyword`, `syntax-string`, `syntax-number`, `syntax-title`, `syntax-attr`, `syntax-deletion`.
 - Block families: `block-text`, `block-list`, `block-code`, `block-divider`, `block-table`, `block-other`.
-- What floats (API 1.30): `popover-edge` (the hairline around menus, popovers, dialogs and toasts), `card-edge` (around cards), `popover-shadow` (the color shadows are cast in; each layer takes a share of its alpha).
-- Sizes and fonts (API 1.30). Sizes are scales: every corner, text size and line height atomd draws is its own default times the token over its default, so the look stays atomd's while its proportions follow the theme.
+- What floats: `popover-edge` (the hairline around menus, popovers, dialogs and toasts), `card-edge` (around cards), `popover-shadow` (the color shadows are cast in; each layer takes a share of its alpha).
+- Sizes and fonts. Sizes are scales: every corner, text size and line height atomd draws is its own default times the token over its default, so the look stays atomd's while its proportions follow the theme.
   - `radius-ui`: atomd's corners (default: `radius`, NSH's 10px). `0px` squares every corner; circles and pills stay round.
   - `text-ui`: the chrome's text (default `13px`): menus, the sidebar, settings, the data table.
   - `text-doc`: the note's text (default `16px`): its body, headings, title and code blocks, with their line heights.
   - `font-sans`: the chrome's font, `font-mono`: every monospaced text (code in notes, the code of properties, plugin views and math), both the system's unless set.
-- Data tables (API 1.30): `grid-header`, `grid-header-border`, `grid-found`, `grid-found-current`, `grid-star`, `grid-frozen-shadow`; the option colors `tag-0` to `tag-19`, each with `tag-N-foreground` for its text (`tag-9` follows `muted`).
+- Data tables: `grid-header`, `grid-header-border`, `grid-found`, `grid-found-current`, `grid-star`, `grid-frozen-shadow`; the option colors `tag-0` to `tag-19`, each with `tag-N-foreground` for its text (`tag-9` follows `muted`).
 
 `templates/atomd-sample-theme/` is a theme plugin to start from.

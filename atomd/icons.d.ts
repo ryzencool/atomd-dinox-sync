@@ -107,6 +107,8 @@ export type IconName =
   | "outdent"
   | "palette"
   | "panel-bottom"
+  | "panel-float"
+  | "panel-full"
   | "panel-left"
   | "panel-right"
   | "paperclip"

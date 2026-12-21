@@ -1,6 +1,6 @@
 # Icon packs
 
-An icon pack (API 1.12) replaces atomd's icons by name. It is a folder of
+An icon pack replaces atomd's icons by name. It is a folder of
 SVG files, `<name>.svg` replacing the icon `<name>`:
 
 ```json

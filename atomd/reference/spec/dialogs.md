@@ -5,7 +5,7 @@ the plugin sets and atomd can't extend: call them with `{timeout: 0}`
 (no timeout), else the call rejects after 30 s while the dialog stays.
 
 ```ts
-const name = await host.call("atomd.ui.prompt", { title: "Name it" }, { timeout: 0 });
+const name = await host.call("atomd.dialog.prompt", { title: "Name it" }, { timeout: 0 });
 ```
 
 One dialog shows at a time, over everything; the others wait in turn.

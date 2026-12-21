@@ -36,7 +36,7 @@ type Kid = Node | string | (() => unknown);
 /** What a surface's children may be. */
 export type Child = Node | string | number | boolean | null | undefined | readonly Child[] | (() => Child);
 
-/** An event a closure hears: what `atomd.view.event` said. In an `Each`,
+/** An event a closure hears: what `atomd.view.action` said. In an `Each`,
  * `item` and `index` are the item's. */
 export type UiEvent = {
   view: string; id: string; action: string; value: unknown;
@@ -332,8 +332,8 @@ function current(what: string): Surface {
   return drawing;
 }
 
-/** The buttons in the bar of the view being drawn (a tab's, the
- * sidebar's), read as it draws: call it in the view's components. */
+/** The buttons in the bar of the view being drawn, read as it draws:
+ * call it in the view's components. */
 export function toolbar(buttons: () => BarButton[]) {
   current("toolbar()").bar = buttons;
 }
@@ -372,7 +372,7 @@ let listening = false;
 function hearViewEvents() {
   if (listening) return;
   listening = true;
-  host.on<UiEvent>("atomd.view.event", (e) => {
+  host.on<UiEvent>("atomd.view.action", (e) => {
     routes.get(routeOf(e))?.hear(e);
   });
 }
@@ -608,7 +608,7 @@ export type Staleness = "vault" | "editor" | "settings" | "plugin" | "block";
 
 const STALE: Record<Staleness, string[]> = {
   vault: ["atomd.vault.changed"],
-  editor: ["atomd.editor.changed", "atomd.editor.edited"],
+  editor: ["atomd.editor.fileChanged", "atomd.editor.edited"],
   settings: ["atomd.settings.changed"],
   // In a panel: what the plugin tells it (`connect().changed` picks `serve`'s news).
   plugin: ["atomd.panel.message"],
@@ -780,26 +780,23 @@ export type BarButton = { id: string; icon: IconName; label?: string; onPress: (
 /** What a view's draw is given. */
 export type ViewContext = { leaf: string; view: string; state: unknown };
 
-/** Draws the plugin's view `id` (`contributes.views`, or `"sidebar"`) in
- * each tab that shows it; `toolbar()` in it sets its bar's buttons. */
+/** Draws the plugin's view `id` (`contributes.views`) in each tab that
+ * shows it (on the phone, its tab is the right drawer); `toolbar()` in it
+ * sets its bar's buttons. */
 export function view(id: string, render: (tab: ViewContext) => Child) {
   hearViewEvents();
   const show = (tab: ViewContext, route: string, target: { leaf?: string; view?: string }) => {
     open(route, () => render(tab), (spec, bar) => {
-      host.post("atomd.ui.render", {
+      host.post("atomd.view.render", {
         ...target,
         content: spec && { actions: bar.map(({ id, icon, label }) => ({ id, icon, label })), spec },
       });
     });
   };
-  if (id === "sidebar") {
-    show({ leaf: "", view: "sidebar", state: null }, "sidebar", { view: "sidebar" });
-    return;
-  }
-  host.on<{ leaf: string; view: string; state: unknown }>("atomd.view.open", (tab) => {
+  host.on<{ leaf: string; view: string; state: unknown }>("atomd.view.opened", (tab) => {
     if (tab.view === id) show(tab, `leaf:${tab.leaf}`, { leaf: tab.leaf });
   });
-  host.on<{ leaf: string }>("atomd.view.close", ({ leaf }) => routes.get(`leaf:${leaf}`)?.close());
+  host.on<{ leaf: string }>("atomd.view.closed", ({ leaf }) => routes.get(`leaf:${leaf}`)?.close());
 }
 
 /** A fenced code block atomd asks a plugin to draw. */
@@ -851,7 +848,7 @@ function hearBlocks() {
   hearingBlocks = true;
   host.on<Rendered>("atomd.block.render", (b) => placed.get(`${b.surface}:${b.block}`)?.(b));
   host.on<{ key: string; selected: TableRow | null }>("atomd.block.selected", (e) => selections.get(e.key)?.set(e.selected));
-  host.on<{ key: string }>("atomd.block.gone", ({ key }) => {
+  host.on<{ key: string }>("atomd.block.hidden", ({ key }) => {
     selections.delete(key);
     routes.get(`block:${key}`)?.close();
   });
@@ -870,7 +867,7 @@ function placedOf<I, S>(b: Rendered, options: BlockOptions<S>): Placed<I, S> {
     inputs: b.inputs as I,
     state: restore<S>(b.state, options),
     changed: { on: "block", when: (data: { key?: string }) => data?.key === b.key },
-    save: (state: S) => host.call<null>("atomd.ui.setBlockState", {
+    save: (state: S) => host.call<null>("atomd.block.setState", {
       key: b.key, state: options.stateVersion ? { ...state, $v: options.stateVersion } : state,
     }),
   };
@@ -879,7 +876,7 @@ function placedOf<I, S>(b: Rendered, options: BlockOptions<S>): Placed<I, S> {
 /** Draws fenced code blocks of `language` (`contributes.codeBlocks`). */
 export function block(language: string, render: (block: CodeBlock) => Child) {
   hearViewEvents();
-  host.on<CodeBlock>("atomd.codeblock.render", (b) => {
+  host.on<CodeBlock>("atomd.codeBlock.render", (b) => {
     if (b.language !== language) return;
     showBlock(b, () => render(b));
   });
@@ -907,17 +904,17 @@ function showBlock(b: { key: string }, draw: () => Child) {
   open(route, draw, (spec) => spec && host.post("atomd.ui.block", { key: b.key, spec }));
 }
 
-/** Draws the note blocks of the plugin's block `id` (`contributes.blocks`
- * with `note` among its `surfaces`: a fence of the word `id`, its body the
+/** Draws the Markdown blocks of the plugin's block `id` (`contributes.blocks`
+ * with `markdown` among its `surfaces`: a fence of the word `id`, its body the
  * bindings), given their inputs and state. */
-export function noteBlock<I extends Record<string, unknown> = Record<string, any>, S extends Record<string, unknown> = Record<string, unknown>>(
+export function markdownBlock<I extends Record<string, unknown> = Record<string, any>, S extends Record<string, unknown> = Record<string, unknown>>(
   id: string,
   render: (block: CodeBlock & Placed<I, S>) => Child,
   options: BlockOptions<S> = {},
 ) {
   hearViewEvents();
   hearBlocks();
-  placed.set(`note:${id}`, (b) => {
+  placed.set(`markdown:${id}`, (b) => {
     const block = { key: b.key, language: id, source: b.source ?? "", path: b.path, ...placedOf<I, S>(b, options) };
     showBlock(block, () => render(block));
   });
@@ -961,8 +958,9 @@ export function blockInstance<I extends Record<string, unknown> = Record<string,
   return { key: b.key, block: b.block, path: b.path, selected: () => selected(), ...placedOf<I, S>(b, options) };
 }
 
-/** An embed of a file atomd asks a plugin to draw (`contributes.embeds`). */
-export type Embed = { key: string; path: string; subpath: string | null; note: string };
+/** An embed of a file atomd asks a plugin to draw (`contributes.embeds`):
+ * `path` the embedded file, `in` the file the embed sits in. */
+export type Embed = { key: string; path: string; subpath: string | null; in: string };
 
 /** Draws embeds of the file types the manifest's `embeds` name. */
 export function embed(render: (embed: Embed) => Child) {
@@ -978,7 +976,7 @@ export function embed(render: (embed: Embed) => Child) {
 export function settings(render: () => Child) {
   hearViewEvents();
   host.on("atomd.settings.opened", () => {
-    open("settings", render, (spec) => host.post("atomd.ui.render", { view: "settings", content: spec && { spec } }));
+    open("settings", render, (spec) => host.post("atomd.view.render", { view: "settings", content: spec && { spec } }));
   });
   host.on("atomd.settings.closed", () => routes.get("settings")?.close());
 }
@@ -987,11 +985,11 @@ export function settings(render: () => Child) {
  * `popover`) while it is open. */
 export function popover(item: string, render: (context: unknown) => Child) {
   hearViewEvents();
-  host.on<{ item: string; context: unknown }>("atomd.toolbar.open", (e) => {
+  host.on<{ item: string; context: unknown }>("atomd.toolbar.opened", (e) => {
     if (e.item !== item) return;
-    open(`popover:${item}`, () => render(e.context), (spec) => host.post("atomd.ui.render", { view: `popover:${item}`, content: spec && { spec } }));
+    open(`popover:${item}`, () => render(e.context), (spec) => host.post("atomd.view.render", { view: `popover:${item}`, content: spec && { spec } }));
   });
-  host.on<{ item: string }>("atomd.toolbar.close", (e) => {
+  host.on<{ item: string }>("atomd.toolbar.closed", (e) => {
     if (e.item === item) routes.get(`popover:${item}`)?.close();
   });
 }
@@ -1026,16 +1024,16 @@ export async function modal(options: {
 }, render: (close: (button?: string) => Promise<null>) => Child): Promise<ModalAnswer> {
   hearViewEvents();
   const id = `m${++modals}`;
-  const close = (button?: string) => host.call<null>("atomd.ui.closeModal", { id, button });
+  const close = (button?: string) => host.call<null>("atomd.dialog.close", { id, button });
   let first: UiSpec | null = null;
   let shown = false;
   const surface = open(`modal:${id}`, () => render(close), (spec) => {
     if (!shown) { first = spec; return; }
-    host.post("atomd.ui.render", { view: `modal:${id}`, content: spec && { spec } });
+    host.post("atomd.view.render", { view: `modal:${id}`, content: spec && { spec } });
   });
   shown = true;
   try {
-    const answer = await host.call<{ button: string | null; state?: Record<string, unknown> } | null>("atomd.ui.modal", {
+    const answer = await host.call<{ button: string | null; state?: Record<string, unknown> } | null>("atomd.dialog.show", {
       id, title: options.title, spec: first ?? undefined, buttons: options.buttons, size: options.size,
     });
     return { button: answer?.button ?? null, state: { ...surface.state, ...(answer?.state ?? {}) } };
@@ -1053,7 +1051,7 @@ export type MarginItem = Omit<MarginCard, "spec" | "actions"> & {
 };
 
 /** Margin `id` (`contributes.margins`) of the notes: cards are data you
- * place (`from`, `to` as `atomd.editor.textblocks` gives them, at its
+ * place (`from`, `to` as `atomd.editor.readTextBlocks` gives them, at its
  * `version`); their bodies are JSX. */
 export function margin(id: string) {
   hearViewEvents();

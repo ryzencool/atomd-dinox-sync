@@ -1,6 +1,6 @@
 # Running commands
 
-A plugin may run atomd's commands and other plugins' (API 1.29), as
+A plugin may run atomd's commands and other plugins', as
 Obsidian's `app.commands.executeCommandById`. Declare `atomd.commands.list`
 (or `atomd.commands.*`) to see them, and `atomd.commands.run` by name to
 run them.
@@ -34,7 +34,7 @@ await host.call("atomd.commands.run", { id: "tasks:toggle-done" });
 ```
 
 - A plugin's command runs as from quick open: the plugin hears
-  `atomd.command` with the open note as context, and is activated first
+  `atomd.commands.invoked` with the open note as context, and is activated first
   if it isn't running. `run` answers `false` without running it when its
   `when` doesn't hold (`list` says so in `available`).
 - atomd's commands run just after the call answers: one may close the tab

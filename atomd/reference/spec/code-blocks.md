@@ -5,11 +5,11 @@ A plugin that declares `contributes.codeBlocks` and may call
 shown typeset:
 
 1. A note shows a code block of its language while the caret is outside it:
-   atomd sends `atomd.codeblock.render` with the block's `key`, its
+   atomd sends `atomd.codeBlock.render` with the block's `key`, its
    `language` (lowercase), `source` (its code) and the note's `path`.
 2. The plugin answers with `host.post("atomd.ui.block", {key, spec})`, any
-   time later. `spec` is a UI spec as a sidebar's (Views); its
-   buttons and inputs send `atomd.view.event` with `view: "block"` and the
+   time later. `spec` is a UI spec as a view's (Views); its
+   buttons and inputs send `atomd.view.action` with `view: "block"` and the
    key.
 3. atomd shows the spec in the block's card, in place of the code. A press
    on it (outside its controls) or its **Edit** tool (shown on hover)

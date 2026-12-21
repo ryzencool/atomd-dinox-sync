@@ -1,8 +1,19 @@
 # Views
 
-A plugin's sidebar (`contributes.sidebar`) shows on the phone, in the right drawer. The desktop doesn't draw it: there, give the plugin a view in a tab (`contributes.views`, e.g. `placement: "right"`).
+A plugin's panels are its views (`contributes.views`). Where one goes is
+its `placement`: `left` is atomd's sidebar (an icon in its strip, beside
+the files and the search), `right` and `bottom` the other docks, `tab`
+the center. With `lifecycle: "panel"` it is a fixed panel there, which the
+user hides but doesn't close. On the phone, a companion view (Roles,
+places and context) is a tab of the right dock, which is the right
+drawer: the drawer lists them, and the plugin hears it open, shown and
+hidden, and draws it by its `leaf`, as on the desktop. A document or home
+view isn't in the drawer.
 
-`content` of the sidebar (API 1.52):
+`contributes.sidebar` is gone: a manifest that has it is
+refused, saying to declare a view instead.
+
+`content` of a view:
 
 ```json
 {
@@ -21,8 +32,7 @@ share the spec's state. With `follow`, the body scrolls to its end after
 each render.
 
 The same specs make a code block's body (`atomd.ui.block`), a margin card,
-a link preview, a toolbar popover and a modal. Element lists (`body`, API
-1.0–1.51) are gone: a call sending one is refused, naming docs/ui-specs.md.
+a link preview, a toolbar popover and a modal. Element lists (`body`) are gone: a call sending one is refused, naming docs/ui-specs.md.
 
 ```json
 { "root": "list", "state": { "done": false },
@@ -34,17 +44,17 @@ a link preview, a toolbar popover and a modal. Element lists (`body`, API
   } }
 ```
 
-The sample's `atomd.ts` writes them as trees: `spec(nodes, state?)`
-flattens `{type, id?, props?, children?: [nodes]}`, naming elements
-without an `id` by their place; `renderSidebar({actions, body, footer,
-state, follow})` makes the content. Its `atomd-api.d.ts` has the catalog's
-types (`UiProps`, `UiElement`, `UiSpec`), and `atomd-test.ts` reads specs
-in tests (`uiTexts`, `uiFind`, `uiElement`).
+A plugin writes them in JSX: `"atomd"`'s elements (`Column`, `Text`,
+`Checkbox` …) compile to a spec, naming elements by their place, and
+`view.render()`, `block()` and the other surfaces send it. `atomd/api.d.ts` has
+the catalog's types (`UiProps`, `UiElement`, `UiSpec`), and
+`"atomd/test"` reads what a surface shows (`atomd.screen`: `texts()`,
+`press`, `type` …).
 
 A spec is checked when it arrives: its tree (every child there, once, no
 cycle, 2000 elements, state 256 KB), and each element against the catalog
 (its type, props, events, actions, expressions). A spec that fails is
-refused with what is wrong. The element's id is what `atomd.view.event`
+refused with what is wrong. The element's id is what `atomd.view.action`
 reports, and gives it the test id `<type>-<id>` (`button-save`,
 `text-title`; IconButton's is `button-<id>`).
 
@@ -63,7 +73,7 @@ reports, and gives it the test id `<type>-<id>` (`button-save`,
 | `IconButton` | `icon`, `label`, `variant` (`round`), `submits`; event `press` |
 | `Input` | `value` (bindable), `placeholder`, `multiline`, `autofocus`; event `submit`. Unbound, it empties as its text goes out; bound, it keeps it |
 | `Markdown` | `text`, `sourcePath`: Markdown, read-only (below) |
-| `Image` | `src` (a vault path, an `http(s)` address or a `data:` picture, API 1.67; Pictures from plugins), `alt`, `width` |
+| `Image` | `src` (a vault path, an `http(s)` address or a `data:` picture; Pictures from plugins), `alt`, `width` |
 | `Table` | `columns` (header texts), `rows`: lists of cells, each text, a number or `{element: id}`; at most 500 rows, 20 columns |
 | `Toggle`, `Checkbox` | `label`, `value` (bindable); event `change` |
 | `Select` | `options: [{value, label?}]` (at most 50), `value` (bindable); event `change` |
@@ -81,7 +91,7 @@ item.
 **Events.** A control's event runs its `on` actions: `setState`,
 `pushState`, `removeState` change the state in atomd, with no round trip;
 `emit` sends the event to the plugin. A control without `on` sends its
-event to the plugin as `atomd.view.event {view, id, action, value}`,
+event to the plugin as `atomd.view.action {view, id, action, value}`,
 `action` `press`, `submit` (with the text) or `change` (with the value),
 plus `state` when the spec has one and `params` from an `emit`. A control
 whose `value` is bound writes the state instead of sending `change`

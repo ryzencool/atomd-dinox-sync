@@ -21,4 +21,4 @@ So:
 - `links: true` says links may lead elsewhere now (files came or went),
   or that the first index just completed: read again what you resolved.
 - Paths are from the vault's root, as everywhere. Only plugins that may
-  call `atomd.vault.files` hear it; while none listens, nothing is sent.
+  call `atomd.vault.queryFiles` hear it; while none listens, nothing is sent.

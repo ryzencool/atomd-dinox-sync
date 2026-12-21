@@ -1,7 +1,7 @@
 # Plugins calling plugins
 
 A plugin may offer methods and topics to other plugins, and use other
-plugins' (API 1.22). The callee says what it offers, and what that takes:
+plugins'. The callee says what it offers, and what that takes:
 
 ```json
 "contributes": {
@@ -38,22 +38,22 @@ entries. atomd rejects manifests that still declare the field.
 
 ```ts
 // The callee: answer its calls.
-host.on("atomd.plugins.called", async ({ id, caller, method, args }) => {
+host.on("atomd.plugins.request", async ({ seq, caller, method, args }) => {
   try {
-    host.post("atomd.plugins.reply", { id, result: await methods[method](args, caller) });
+    host.post("atomd.plugins.request", { seq, result: await methods[method](args, caller) });
   } catch (e) {
-    host.post("atomd.plugins.reply", { id, error: String(e?.message ?? e) });
+    host.post("atomd.plugins.request", { seq, error: String(e?.message ?? e) });
   }
 });
 host.call("atomd.plugins.emit", { topic: "taskDone", data: { path } });
 
 // The caller.
 const task = await host.call("atomd.plugins.call", { plugin: "tasks-core", method: "createTask", args: { title } });
-host.on("atomd.plugins.event", ({ plugin, topic, data }) => { /* … */ });
+host.on("atomd.plugins.emitted", ({ plugin, topic, data }) => { /* … */ });
 ```
 
-`atomd.ts` wraps these as `expose`, `callPlugin`, `emit` and
-`onPluginEvent`.
+`"atomd"` wraps these as `plugins.expose`, `plugins.call`, `plugins.emit`
+and `plugins.on`.
 
 - Settings shows these grants as “Calls plugin” and “Hears plugin” with the
   target and its methods or topics. A new method or topic in an update

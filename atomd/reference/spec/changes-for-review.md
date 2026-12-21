@@ -4,7 +4,7 @@ A plugin changes a note and the user decides: the change is written at
 once, as any edit is, and waits for review, its words marked, until the
 user (or a plugin) accepts it or rejects it, as atomd's agent's do. An AI
 that rewrites, a linter that fixes, a translation: one review for all
-(API 1.57; atomd's side: `docs/review.md`).
+(atomd's side: `docs/review.md`).
 
 ```js
 await host.call('atomd.review.propose', {

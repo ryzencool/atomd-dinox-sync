@@ -38,7 +38,7 @@ await host.call("atomd.vault.create", { path: "Export/today.json", text: "{}" })
   note. The note must exist. With `from` instead of `data`, it copies
   that file of its own folder; a `name` that says nothing takes the
   file's extension.
-- To list files, query them (`vault.files`, above, Querying files).
+- To list files, query them (`vault.queryFiles`, above, Querying files).
 
 A read's `hash` is a stable hexadecimal digest of the file's content as
 read (an open note's text with its unsaved edits). Pass it as `ifHash` to
@@ -49,7 +49,7 @@ just before renaming the temporary file over it. A failed hash check or a
 change detected by the final check returns `ERR_CONFLICT` and leaves the
 target untouched by that operation. An external writer racing between the
 final check and the rename can still be overwritten. The SDK's
-`process(path, fn)` helper retries a conflict up to three times with
+`vault.process(path, fn)` helper retries a conflict up to three times with
 fresh text.
 
 A folder rename requires a visible source and an unused destination in

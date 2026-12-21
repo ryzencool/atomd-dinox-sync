@@ -10,11 +10,11 @@ it uses in its manifest, at most 2:
 ```
 
 ```js
-const { version, blocks } = await host.call('atomd.editor.textblocks', { path });
+const { version, blocks } = await host.call('atomd.editor.readTextBlocks', { path });
 await host.call('atomd.editor.setMargin', { path, margin: 'notes', version, cards: [
   { id: 'c1', from: 120, to: 134, spec: { root: 't', elements: { t: { type: 'Text', props: { text: 'A hard word' } } } } },
 ] });
-host.on('atomd.view.event', (e) => {
+host.on('atomd.view.action', (e) => {
   if (e.view === 'margin:notes' && e.action === 'select') reveal(e.card, e.path);
 });
 ```
@@ -45,7 +45,7 @@ host.on('atomd.view.event', (e) => {
   `"leaders": "always"` shows every card's line, faint, the lit one in
   the accent, as a word processor's comments in the margin do; `"hover"`,
   the default, only the lit one's, as a web editor's.
-- Its events are `atomd.view.event`s of `view: "margin:<id>"`, each with
+- Its events are `atomd.view.action`s of `view: "margin:<id>"`, each with
   the `card` and the note's `path`: a press on a card is `action:
   "select"` (`id` the card's); a head's button, or a button, input or
   toggle of its spec, `press`, `submit` or `change` with the element's

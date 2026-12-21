@@ -1,6 +1,6 @@
 # Where notes open
 
-`contributes.openPolicy` (API 1.15; `docs/workspace.md`, `openPolicy`) says
+`contributes.openPolicy` (`docs/workspace.md`, `openPolicy`) says
 where a plain click on a note opens it, and how many tabs a group of the
 center keeps:
 

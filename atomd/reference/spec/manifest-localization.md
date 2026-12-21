@@ -1,7 +1,7 @@
 # Manifest localization
 
-Since API 1.31, the plugin's name and description, titles of commands,
-views (including the sidebar), ribbon buttons, menu entries, submenus,
+The plugin's name and description, titles of commands,
+views, ribbon buttons, menu entries, submenus,
 settings and toolbar items, toolbar layout names, and setting descriptions,
 option labels and placeholders can use any of these forms:
 
@@ -10,7 +10,7 @@ option labels and placeholders can use any of these forms:
 - Message key: `"title": "%wordCount.title%"`, with `"wordCount.title"` in
   `i18n/en.json` and other flat JSON catalogs such as `i18n/zh-CN.json`.
 
-Set `minApi` to `"1.31"`. atomd tries the exact locale, its language, then
+atomd tries the exact locale, its language, then
 `en`. It falls back to the first inline translation as written, or the
 first catalog containing the key in locale filename order. If no catalog
 has the key, atomd displays the key without its percent signs. Manifest

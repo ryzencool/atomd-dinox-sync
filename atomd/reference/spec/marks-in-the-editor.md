@@ -1,12 +1,12 @@
 # Marks in the editor
 
 A plugin marks text and lines of an open note: a spell checker underlines
-words, a linter tints a line, a search lights up what it found (API 1.16).
+words, a linter tints a line, a search lights up what it found.
 The marks are data, kept by the editor, so drawing never waits on the
 plugin; they only change how text looks, never the file.
 
 ```js
-const { version, blocks } = await host.call('atomd.editor.textblocks', { path });
+const { version, blocks } = await host.call('atomd.editor.readTextBlocks', { path });
 const marks = [];
 for (const b of blocks) {
   for (const m of b.text.matchAll(/\bteh\b/g)) {
@@ -24,7 +24,7 @@ await host.call('atomd.editor.decorate', { path, set: 'spelling', version, marks
   `faded`. A line's: `background`, `border` (a bar on its left), `faded`.
   Colors are theme tokens: `primary`, `destructive`, `success`, `link`,
   `marker`, `muted-foreground`, so they follow the theme.
-- `version` is the one `textblocks` or `editor.selection` answered. The
+- `version` is the one `textblocks` or `editor.getSelection` answered. The
   user may type while the plugin works: marks sent against an older
   version are moved through the edits since, as the editor moves its own
   (up to 200 edits back, else `ERR_STALE`). After that they move with each
@@ -59,7 +59,7 @@ every open note, whether or not the plugin runs:
 
 A mark can stand for syntax of the plugin's own, `{{issue:123}}` or
 `@ana`, drawn as a chip that hides what it is written with, and pressed
-(API 1.69). The note keeps the text as written; atomd draws it, as it
+. The note keeps the text as written; atomd draws it, as it
 draws `#tags`, so a note reads the same on a device without the plugin.
 
 ```json
@@ -85,14 +85,14 @@ draws `#tags`, so a note reads the same on a device without the plugin.
   `background`), at the theme's corners, as a tag is drawn. Also for
   `editor.decorate`.
 - `press`: a press on the mark, while it is drawn as a chip, sends
-  `atomd.editor.markPress {id, key, path, version, from, to, text, groups}`
+  `atomd.editor.markPressed {id, key, path, version, from, to, text, groups}`
   to the plugin, started first if it waits (`onEditorMark:<id>`); the
   caret stays where it was. `groups` holds the pattern's named groups;
   `from`/`to` are where it is at `version`: give both to
-  `atomd.editor.transaction` and a press turns `{{todo}}` into `{{done}}`
+  `atomd.editor.edit` and a press turns `{{todo}}` into `{{done}}`
   as one undo step, moved through what the user typed meanwhile. `key` is
   the same for the same mark and text. The mark's `id` is then 1 to 32 of
-  a-z, 0-9, -. In the SDK: `onMarkPress(id, fn)` and `replaceMark(press,
+  a-z, 0-9, -. In the SDK: `editor.onMarkPressed(id, fn)` and `editor.replaceMark(press,
   text)`.
 - Marks that hide text never overlap: over the same text the leftmost
   wins, then the longest, then the plugin whose id sorts first, then the

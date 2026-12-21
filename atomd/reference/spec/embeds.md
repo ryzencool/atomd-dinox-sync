@@ -8,10 +8,10 @@ enabled plugin by ID wins each extension. Standard Markdown image links
 use the editor's image node and retain their image behavior.
 
 When the editor mounts a matching embed and resolves the file using its
-attachment rules, the plugin gets `atomd.embed.render`. `path` and `note`
-are vault-relative paths with `/` separators. `subpath` is the text after
+attachment rules, the plugin gets `atomd.embed.render`. `path` (the
+embedded file) and `in` (the file the embed sits in) are vault-relative paths with `/` separators. `subpath` is the text after
 `#`, or `null`. Post `atomd.ui.block {key, spec}` with up to 500 elements
-as for code blocks. Controls send `atomd.view.event {view: "block", key,
+as for code blocks. Controls send `atomd.view.action {view: "block", key,
 id, action, value}`. The manifest grants `atomd.ui.block` and the embed
 render event. Declare `atomd.vault.read` if the renderer reads the file.
 
@@ -23,7 +23,7 @@ quiet ellipsis. A file that is hidden, outside the vault, or linked by a
 hidden name (a hidden symbolic link to a shown file) is never embedded.
 
 Mounted copies of the same embed share a render. atomd keeps the 64 most
-recently used unmounted entries by plugin, path and subpath. `note` is
-the note that asked first: another note embedding the same file gets the
-same render, so what a renderer draws must not depend on `note`. A file change or plugin stop invalidates the relevant entries.
+recently used unmounted entries by plugin, path and subpath. `in` is
+the file that asked first: another file embedding the same file gets the
+same render, so what a renderer draws must not depend on `in`. A file change or plugin stop invalidates the relevant entries.
 The sample template's `onEmbed(fn)` posts the UI returned by `fn` as a spec.
