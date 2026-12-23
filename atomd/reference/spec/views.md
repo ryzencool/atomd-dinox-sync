@@ -4,11 +4,19 @@ A plugin's panels are its views (`contributes.views`). Where one goes is
 its `placement`: `left` is atomd's sidebar (an icon in its strip, beside
 the files and the search), `right` and `bottom` the other docks, `tab`
 the center. With `lifecycle: "panel"` it is a fixed panel there, which the
-user hides but doesn't close. On the phone, a companion view (Roles,
-places and context) is a tab of the right dock, which is the right
-drawer: the drawer lists them, and the plugin hears it open, shown and
-hidden, and draws it by its `leaf`, as on the desktop. A document or home
-view isn't in the drawer.
+user hides but doesn't close.
+
+**On the phone** a companion view (Roles, places and context) shows in one
+of two places, by its `placement`:
+
+- `tab` (the default) and `split`, with no `role`: a page of its own, over the one it was
+  opened from. ‹ closes it. Opened again while it is there, atomd goes back
+  to it.
+- `left`, `right` and `bottom`, or `role: "companion"`: beside the note, in the Related sheet's
+  **Plugins** tab, with the note's outline and backlinks.
+
+The plugin hears it open, shown and hidden, and draws it by its `leaf`, as
+on the desktop. A document or home view is in neither.
 
 `contributes.sidebar` is gone: a manifest that has it is
 refused, saying to declare a view instead.

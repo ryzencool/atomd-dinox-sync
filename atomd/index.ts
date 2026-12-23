@@ -5,8 +5,8 @@ import { host } from "./host";
 import { locale, view as drawView, settings as drawSettings, modal as showModal, type Reload } from "./ui";
 export * from "./ui";
 export * from "./elements";
-import type { Edit, FileBody, FilesQuery, FileRow, FileBlock, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, ScheduleDue, TasksQuery, RowsQuery, MarginCard, ViewHeader, FileHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
-export type { CommandInfo, Edit, FileHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, FileBlocks, FileBlock, OpenDocument, FileContent, FileBody, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, TableRow, TableField, TableRows, RowsQuery, VaultChange, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, Schedule, ScheduleDue, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+import type { Edit, FileBody, VaultOp, FilesQuery, FileRow, FileBlock, HostCalls, HostParams, HostPosts, IconName, Page, TaskRow, VaultChange, UiAction, UiElement, UiProps, UiSpec, ViewContent, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, ScheduleDue, TasksQuery, RowsQuery, MarginCard, ViewHeader, FileHeader, CanvasOp, Transcript, TranscriptSegment, VoiceEnded, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
+export type { CommandInfo, Edit, FileHeader, LookValue, HostParams, IconName, UiAction, UiElement, UiExpr, UiProps, UiSpec, ViewContent, Metadata, FileBlocks, FileBlock, OpenDocument, FileContent, FileBody, VaultOp, VaultOpResult, FileStat, LinksPage, Condition, FileField, TaskField, Sort, FileCount, FilesQuery, TasksQuery, Page, FileRow, TaskRow, TableRow, TableField, TableRows, RowsQuery, VaultChange, PickItem, SetTask, TaskChanged, Notify, ScheduleSet, Schedule, ScheduleDue, PreviewBlock, SelectedFiles, Transcript, TranscriptSegment, VoiceEnded, VoiceModel, RecordSource, Recorded, RecordedAudio, RecordStatus, AiModel, ChatMessage, ChatReply, AudioApp, AgentHooks, AgentEvents, AgentMessage, AgentToolResult, AgentToolInfo, AgentStreamPiece, AgentEntry, AgentModelInfo, MentionItem, MentionContent } from "./api";
 
 /** Calls an API and reads its result. */
 export function call<K extends keyof HostCalls>(
@@ -141,6 +141,12 @@ const createFile = (path: string, body: FileBody) =>
  * changed since it was read. Needs `atomd.vault.write`. */
 const writeFile = (path: string, body: FileBody, ifHash?: string) =>
   call("atomd.vault.write", { path, ...body, ...(ifHash ? { ifHash } : {}) } as HostCalls["atomd.vault.write"]["data"]);
+
+/** Creates and writes many files in one call (1000 at most), each op on
+ * its own: a result per op, in order, `{path, error}` for one that failed.
+ * atomd refreshes once for them all: far faster than a call per file.
+ * Needs `atomd.vault.batch`. */
+const batchFiles = (ops: VaultOp[]) => call("atomd.vault.batch", { ops });
 
 /** Replaces each `find` (which must occur once) with `replace` in a text
  * file, as one undo step when it's open. Needs `atomd.vault.edit`. */
@@ -1159,7 +1165,7 @@ const setAgentModel = (model: string | null, chat?: string) => call("atomd.agent
 
 /** Files of the vault: read, write, query, and hear them change. */
 export const vault = {
-  read: readFile, create: createFile, write: writeFile, edit: editFile, process, rename: renameFile, delete: deleteFile,
+  read: readFile, create: createFile, write: writeFile, batch: batchFiles, edit: editFile, process, rename: renameFile, delete: deleteFile,
   readMetadata: getMetadata, readBlocks: getBlocks, eachBlock,
   queryFiles, queryMarkdown, eachFile, queryTasks, eachTask, queryLinks: getLinks,
   setTask, setSection, relink,

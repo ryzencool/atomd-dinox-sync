@@ -142,6 +142,19 @@ export function fakeAtomd(files: Record<string, string> = {}, options: FakeOptio
       if (data.ifHash !== undefined && before.hash !== data.ifHash) throw new Error("ERR_CONFLICT: the file changed");
       return put(data.path, body(data as FileBody));
     },
+    "atomd.vault.batch": ({ ops }) => {
+      if (ops.length > 1000) throw new Error("At most 1000 ops at once.");
+      return ops.map((op) => {
+        try {
+          if (op.op === "create" && exists(op.path)) throw new Error("Path already exists: " + op.path);
+          const before = op.op === "write" ? read(op.path) : null;
+          if (op.op === "write" && op.ifHash !== undefined && before?.hash !== op.ifHash) throw new Error("ERR_CONFLICT: the file changed");
+          return put(op.path, body(op as FileBody));
+        } catch (e) {
+          return { path: op.path, error: e instanceof Error ? e.message : String(e) };
+        }
+      });
+    },
     "atomd.vault.edit": ({ path, ifHash, edits }) => {
       const before = read(path);
       if (ifHash !== undefined && before.hash !== ifHash) throw new Error("ERR_CONFLICT: the file changed");

@@ -27,6 +27,15 @@ Data: { path: string; ifHash?: string } & FileBody
 Result: { path: string; size: number; hash: string }
 ```
 
+### atomd.vault.batch
+
+Creates and writes many files (API 2.3). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { ops: VaultOp[] }
+Result: VaultOpResult[]
+```
+
 ### atomd.vault.edit
 
 Edits any file (API 2.0). Use call. Grant via name or matching pattern in capabilities.host.

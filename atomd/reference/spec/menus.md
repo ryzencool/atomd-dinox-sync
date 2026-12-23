@@ -33,6 +33,13 @@ contributes to the menu for two or more selected rows. It sets `fileCount`
 for `when` conditions and sends the selected vault paths in
 `context.paths` of `atomd.commands.invoked`.
 
+There is no right click on a phone, so the same entries show where the
+phone keeps such things: `file` and `header` ones in the open note's ⋯;
+those and the `editor` ones under **This note** in the ☰ sheet; `file`
+ones also when a row is held in the files; and with text selected, a key at the start of
+the bar over the keyboard raises the `editor` ones. `when` and the
+command's `context` are the same as on the desktop.
+
 `menus.canvas` adds to a whiteboard's right-click menu, on the
 board, a node or an edge (`canvasTarget`). `atomd.commands.invoked`'s context is
 `{menu: "canvas", path, canvas: {target, id, ids, x, y}}`: the board's

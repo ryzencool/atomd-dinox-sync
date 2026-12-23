@@ -13,7 +13,7 @@ below, Settings storage), never sync's form.
 
 A storage is the store sync's engine needs and nothing more: keys of
 `/`-separated ASCII letters, digits, `.`, `-` and `_`, each holding bytes.
-Sync writes only encrypted data (the passphrase never reaches a plugin),
+Sync writes only encrypted data (the vault key never reaches a plugin),
 so a storage holds no note a plugin could read. Each request is an event:
 
 ```js

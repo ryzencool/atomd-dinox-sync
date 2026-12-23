@@ -13,8 +13,8 @@ by its literal name (the names atomd grants for the manifest's
 contributions too, which `nsh test` needs listed), plus the manifest's
 `grants`. `grants` holds what the code can't show, in this shape: a host
 call whose name is computed, an exact
-[inter-plugin grant](#plugins-calling-plugins), and `process`, `fs` or
-`network`:
+[inter-plugin grant](#plugins-calling-plugins), and `process`, `fs`,
+`network`, `clipboard`, `picker` or `webview`:
 
 ```json
 "grants": {
@@ -33,12 +33,22 @@ writes `nsh.json` itself unless such an entry is there.
   `atomd.vault.setTask` and `atomd.commands.run` by name.
   Use exact entries for [inter-plugin call and listen permissions](#plugins-calling-plugins).
 - `process`, `fs`, `network`: NSH's standard capabilities.
+- `clipboard`: `true` to read and write the clipboard (`Clipboard` of `nsh`).
+- `picker`: `true` to show the system's pickers in its panels (`Picker` of
+  `nsh`: photos, files, folders). The plugin gets only what the user picks.
+- `webview`: web views in its panels. `{}` shows HTML the plugin hands
+  them (`<WebView html={…}>`) and no web page; `{"hosts": [...]}` also
+  shows the pages of those hosts. What a web view shows is the web
+  content's: its images and scripts reach any website, which Settings
+  tells the user.
 
 When the user turns a plugin on, Settings lists what it declares, and
 atomd records that declaration as approved. atomd's grant is that
 declaration, with these limits:
 - `host` is cut down to the names below, plus `atomd.settings.get` and `atomd.settings.set` when it has settings;
-- `windows`, `application`, `webview` and `openUrl` are never granted.
+- `webview` is cut down to its `hosts`: never trusted input, an origin
+  added while it runs, or the camera and microphone;
+- `windows`, `application` and `openUrl` are never granted.
 
 A plugin that is on but declares something else than was approved (an
 update, a rebuild) isn't started: Settings shows what is new and an

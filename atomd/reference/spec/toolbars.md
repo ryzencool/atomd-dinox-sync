@@ -195,4 +195,5 @@ preset it follows (`"atomd/daily"`, `"<plugin id>/<layout id>"`).
   moves keys, removes them and adds any action to either side.
 - atomd's own bar: `["atomd.home", "atomd.search", "atomd.menu"]`,
   `["atomd.chat", "atomd.newNote"]`. A note's page keeps its own bar
-  (outline, backlinks, search; edit).
+  (Related, search, ☰; AI). No plugin puts a key on a bar by itself:
+  the user does.

@@ -18,10 +18,11 @@ declarations name one. Know its terms first:
   frame about 95 ms either way, typing p95 slightly worse with the part
   (`docs/plugin-components.md`).
 
-So it is for a block placed many times in notes that elements can't draw
-(its own drawing, a key answered with no round trip), by an author atomd
-can trust; a block that elements can draw stays elements, and a page of
-its own is a panel.
+So it is for what elements can't do, by an author atomd can trust: a
+block placed many times in notes that elements can't draw (its own
+drawing, a key answered with no round trip), and reading the window as it
+changes (Live state, below). A block that elements can draw stays
+elements, and a page of its own is a panel.
 
 ```json
 "components": { "source": "components.tsx", "entry": "components/components.nshpkg" }
@@ -56,7 +57,11 @@ export default components({ components: { TaskBlock } });
   atomd's own modules. 512 KB at most, built.
 - `./atomd/components` is generated from the manifest (`atomd plugin
   sync`, `atomd plugin check --fix`): `components()` with the plugin's id
-  and API level, and the props' types.
+  and API level, and the props' types. `atomd plugin check --fix` also
+  writes the SDK modules it imports (`./atomd/parts`, `./atomd/live`)
+  when the project lacks them.
+- `./atomd/parts` and `./atomd/live` are the part's only: `atomd plugin
+  build` refuses a background or a panel that imports them.
 - `atomd plugin build` bundles the part, starts it once headless to read
   the names it registers, and writes them beside the package
   (`components.json`: `components`, `hooks`, `api`, `plugin`). It fails if
@@ -71,3 +76,49 @@ export default components({ components: { TaskBlock } });
 - While developing with atomd's source, `nsh run desktop --extension
   <part>` loads an unsigned part. A plugin's own tests (`atomd/test`)
   run its background code, not the part.
+
+#### Live state
+
+A component reads what its window shows as it changes from
+`./atomd/live` (API 2.4): functions that read like signals. Read in the
+component's body or a binding, the component draws again when the value
+changes, with no event to listen to and no call to make.
+
+```tsx
+/** @jsxImportSource nsh */
+import { Text } from "atomd/panel";
+import { components } from "./atomd/components";
+import { cursorBlock, typing } from "./atomd/live";
+
+function Focus() {
+  return <Text text={typing() ? "writing" : `in ${cursorBlock()?.type ?? "nothing"}`} />;
+}
+
+export default components({ components: { Focus } });
+```
+
+| Function | Value | Needs |
+|---|---|---|
+| `activeFile()` | the open note's path in the vault | `atomd.editor.read` |
+| `selection()` | `{path, from, to, empty}` of the open note's selection, no text | `atomd.editor.getSelection` |
+| `cursorBlock()` | `{path, from, to, type}` of the text block the cursor is in (`from` as `editor.readTextBlocks` gives it, `type` its kind: `paragraph`, `heading`…) | `atomd.editor.getSelection` |
+| `scroll()` | `{path, top, height, viewport}`: how far the open note is scrolled, in points | `atomd.editor.getVisibleRange` |
+| `typing()` | `true` while the open note changed within the last second | `atomd.editor.getSelection` |
+| `theme()` | `{mode, id}`, as `host.params.theme` | |
+| `locale()` | the app's language, as `host.params.locale` | |
+
+- Each is `null` (`typing()` `false`) until atomd has handed it, where
+  there is no open note, and where the plugin may not read it: it needs
+  what its background would need to hear the same news
+  (`atomd.editor.fileChanged`, `atomd.editor.selectionChanged`,
+  `atomd.editor.visibleRangeChanged`), declared and
+  allowed. `atomd plugin check --fix` adds what the functions used need.
+- Positions are the ones `atomd.editor.getSelection` and
+  `atomd.editor.readTextBlocks` give: a component reads where the user is
+  live, then asks for what is there with the host calls it has.
+- The values are the component's window's: a component in one vault's
+  window never reads another's. Components are placed in the main
+  window; a vault's own window draws the fallbacks, and reads nothing.
+- Nothing is computed for a value no component of the window has read.
+  `scroll()` changes with every frame of a scroll: keep what reads it
+  small.

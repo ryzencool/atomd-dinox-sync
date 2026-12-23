@@ -80,6 +80,15 @@ export type FileBlock = {
  * @since API 2.0
  */
 export type FileBody = { text: string; data?: never; from?: never } | { data: string; text?: never; from?: never } | { from: string; text?: never; data?: never };
+/** One op of `vault.batch`: `create` a file (rejected when it exists) or
+ * `write` one (with `ifHash`, rejected when it changed since read).
+ * @since API 2.3
+ */
+export type VaultOp = ({ op: "create"; path: string } | { op: "write"; path: string; ifHash?: string }) & FileBody;
+/** What one op of `vault.batch` did, or why it didn't.
+ * @since API 2.3
+ */
+export type VaultOpResult = { path: string; size: number; hash: string; error?: never } | { path: string; error: string };
 export type Edit = { find: string; replace: string };
 /** 0-based; `col` and `offset` count UTF-16 units, as JS strings do.
  * @since API 2.0
@@ -794,6 +803,10 @@ export interface HostCalls {
    * @since API 2.0
    */
   "atomd.vault.write": { data: { path: string; ifHash?: string } & FileBody; result: { path: string; size: number; hash: string } };
+  /** Creates and writes many files.
+   * @since API 2.3
+   */
+  "atomd.vault.batch": { data: { ops: VaultOp[] }; result: VaultOpResult[] };
   /** Edits any file.
    * @since API 2.0
    */
@@ -1358,6 +1371,10 @@ export interface HostCalls {
    * @since API 2.0
    */
   "atomd.pdf.deleteMark": { data: { path: string; id: string; ifHash?: string }; result: { hash: string } };
+  /** Scrolls the open note.
+   * @since API 2.2
+   */
+  "atomd.editor.scrollTo": { data: { path: string; pos: number; align?: "start" | "center" }; result: null };
 }
 
 /** Posts (`host.post(name, data)`), without a result. */

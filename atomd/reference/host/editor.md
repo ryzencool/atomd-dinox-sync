@@ -134,3 +134,12 @@ Sees which part of the open note shows (API 2.0). Use call. Grant via name or ma
 Data: { path: string }
 Result: { from: number; to: number } | null
 ```
+
+### atomd.editor.scrollTo
+
+Scrolls the open note (API 2.2). Use call. Grant via name or matching pattern in capabilities.host.
+
+```ts
+Data: { path: string; pos: number; align?: "start" | "center" }
+Result: null
+```
